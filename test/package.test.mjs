@@ -185,13 +185,13 @@ describe('the plugin\'s page in DSH', () => {
       const guide = readFileSync(join(root, path), 'utf8')
       assert.ok(locales[language].meta.description.includes(labels['tab.title']), `${language}: tab name`)
       for (const key of [
-        'tab.title', 'more', 'menu.devices', 'menu.capture', 'menu.tools', 'menu.data',
+        'tab.title', 'more', 'menu.devices', 'menu.capture', 'menu.tools', 'menu.data', 'design.tool.note',
         'lock.take', 'lock.share', 'paused.resume', 'takeover.done', 'takeover.cancel',
         'settings.title', 'settings.preset.default', 'settings.preset.full',
       ]) {
         assert.ok(labels[key] && guide.includes(labels[key]), `${path}: ${key} (${labels[key]})`)
       }
-      for (const term of ['Ctrl+Shift+C', 'Ctrl+Shift+S', 'CAPTCHA', 'docs/REFERENCE.md']) {
+      for (const term of ['Ctrl+Shift+C', 'Ctrl+Shift+S', 'Enter', 'Esc', 'CAPTCHA', 'docs/REFERENCE.md']) {
         assert.ok(guide.includes(term), `${path}: ${term}`)
       }
     }
@@ -257,6 +257,8 @@ describe('GitHub documentation', () => {
       assert.match(page, /^dsh plugin --profile desktop add github:borodach23\/dsh-better-browser$/m)
       assert.ok(page.includes(`](${pages[language === 'en' ? 'ru' : 'en']})`), `${path}: language switch`)
       assert.ok(page.includes(`](docs/browser.${language}.png)`), `${path}: screenshot`)
+      assert.ok(page.includes(`](docs/design.${language}.png)`), `${path}: annotated screenshot`)
+      assert.ok(page.includes('Shift+Enter'), `${path}: multiline notes`)
       assert.ok(page.includes('](docs/REFERENCE.md)'), `${path}: reference`)
     }
   })

@@ -208,6 +208,7 @@ function guestRuntime(NONCE, VERSION, OPTIONS, SECRETS) {
     performance: performanceReport,
     designStart,
     designStop,
+    designLayout,
     designSetTool,
     designSelect,
     designText,

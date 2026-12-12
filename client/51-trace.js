@@ -56,6 +56,7 @@ class TraceVideo {
     } catch (error) {
       this.error = `video recording failed: ${errorMessage(error)}`
       this.halt()
+      this.releaseStream()
     }
   }
 
@@ -66,6 +67,7 @@ class TraceVideo {
       const tab = this.session.activeTab()
       if (!tab || !tab.element || !tab.ready) return
       const image = await tab.captureFrame()
+      if (!this.stream || this.recorder.state !== 'recording') return
       const width = image.naturalWidth || image.width
       const height = image.naturalHeight || image.height
       const scale = Math.min(this.canvas.width / width, this.canvas.height / height)
@@ -90,6 +92,12 @@ class TraceVideo {
     try { if (this.recorder && this.recorder.state !== 'inactive') this.recorder.stop() } catch (_) { /* already stopped */ }
   }
 
+  releaseStream() {
+    if (this.recorder) this.recorder.ondataavailable = null
+    if (this.stream) for (const track of this.stream.getTracks()) track.stop()
+    this.stream = undefined
+  }
+
   /** Finish the file: the recorder flushes its last chunk before `stop` fires. */
   async stop() {
     clearInterval(this.timer)
@@ -101,7 +109,7 @@ class TraceVideo {
         recorder.stop()
       }), 5000, 'TIMEOUT', 'the video recorder did not finish').catch(noop)
     }
-    if (this.stream) for (const track of this.stream.getTracks()) track.stop()
+    this.releaseStream()
     const type = (recorder && recorder.mimeType) || 'video/webm'
     return { blob: this.chunks.length > 0 ? new Blob(this.chunks, { type }) : undefined, frames: this.frames, truncated: this.truncated, error: this.error }
   }
@@ -109,6 +117,6 @@ class TraceVideo {
   cancel() {
     this.halt()
     this.chunks = []
-    if (this.stream) for (const track of this.stream.getTracks()) track.stop()
+    this.releaseStream()
   }
 }

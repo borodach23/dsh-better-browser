@@ -5,7 +5,7 @@
 /* ------------------------------------------------------------------ */
 
 const PLUGIN_ID = 'dsh-better-browser'
-const CLIENT_VERSION = '1.13.0'
+const CLIENT_VERSION = '1.14.0'
 const PROTOCOL_VERSION = 4
 const API_PREFIX = '/api/better-browser'
 const RUNTIME_VERSION = `${CLIENT_VERSION}+1`
@@ -151,7 +151,16 @@ function createStore(initial) {
   return {
     get: () => state,
     set,
-    patch: partial => set({ ...state, ...partial }),
+    patch(partial) {
+      // Avoid allocating a fresh snapshot and invalidating every subscriber for
+      // repeated webview events that leave the rendered state unchanged.
+      for (const key of Object.keys(partial)) {
+        if (state != null && Object.is(state[key], partial[key]) && Object.hasOwn(state, key)) continue
+        set({ ...state, ...partial })
+        return true
+      }
+      return false
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

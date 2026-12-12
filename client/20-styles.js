@@ -502,7 +502,6 @@ html:has([data-dockkit-pointer]) .dbb-webview { pointer-events: none; }
 .dbb-dtool svg { width: 16px; height: 16px; }
 .dbb-dsel { max-width: 200px; overflow: hidden; color: var(--dbb-fg2); white-space: nowrap; text-overflow: ellipsis; }
 .dbb-dcount { color: var(--dbb-fg3); white-space: nowrap; }
-.dbb-dnote { width: 170px; height: 24px; padding: 0 8px; color: var(--dbb-fg); background: var(--dbb-bg1); border: 0.5px solid var(--dbb-line2); border-radius: 6px; }
 .dbb-dcolor { display: inline-flex; width: 26px; height: 26px; padding: 0; overflow: hidden; border-radius: 6px; cursor: pointer; }
 .dbb-dcolor input { width: 40px; height: 40px; margin: -7px; border: 0; background: transparent; cursor: pointer; }
 .dbb-freeze-chip {

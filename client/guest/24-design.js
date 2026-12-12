@@ -1,7 +1,11 @@
   /* ---------------- design mode (direct edit + annotations) ---------------- */
 
   function freshDesign() {
-    return { active: false, tool: 'edit', edits: [], annotations: [], history: [], selected: null, editing: null, host: null, shadow: null, outline: null, canvas: null, pins: null, handlers: [], drawing: null }
+    return {
+      active: false, tool: 'edit', edits: [], annotations: [], history: [], selected: null,
+      editing: null, host: null, outline: null, canvas: null, handlers: [], drawing: null,
+      pins: null, noteViews: new Map(), noteEditor: null,
+    }
   }
 
   function designInfo(el) {
@@ -95,19 +99,25 @@
     shadow.innerHTML = '<style>'
       + '.outline{position:fixed;border:2px solid #22c55e;border-radius:3px;box-shadow:0 0 0 3px #22c55e33;pointer-events:none;transition:left .06s,top .06s,width .06s,height .06s}'
       + 'canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;touch-action:none;cursor:crosshair}'
-      + '.pins{position:fixed;inset:0;pointer-events:none}'
-      + '.pin{position:fixed;transform:translate(-50%,-50%);background:#ef4444;color:#fff;font:600 11px/18px system-ui,sans-serif;min-width:18px;height:18px;border-radius:9px;text-align:center;padding:0 4px;box-shadow:0 1px 3px rgba(0,0,0,.4)}'
+      + NOTE_STYLES
       + '</style><canvas></canvas><div class="outline" hidden></div><div class="pins"></div>'
     document.documentElement.appendChild(host)
     const canvas = shadow.querySelector('canvas')
     d.host = host
-    d.shadow = shadow
     d.canvas = canvas
     d.outline = shadow.querySelector('.outline')
     d.pins = shadow.querySelector('.pins')
+    // A pin can appear between pointerdown and pointerup, making the host
+    // itself the click target. Contain both those clicks and the editor events.
+    const contain = event => event.stopPropagation()
+    for (const type of ['pointerdown', 'pointerup', 'click', 'dblclick', 'keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'change', 'paste', 'cut']) {
+      host.addEventListener(type, contain)
+    }
+    d.noteViews.clear()
+    sizeNoteLayer(d)
     for (const item of d.annotations) if (item.kind === 'note') appendPin(d, item)
     sizeDesignCanvas(d)
-    const onResize = () => { sizeDesignCanvas(d); drawAnnotations(d); placeOutline(d) }
+    const onResize = () => { sizeNoteLayer(d); sizeDesignCanvas(d); drawAnnotations(d); placeOutline(d) }
     // Annotations are in viewport coordinates. Scrolling only moves the selected element.
     const onScroll = () => {
       if (!d.selected || d.outline.hidden || d.outlineFrame != null) return
@@ -209,15 +219,6 @@
     ctx.closePath(); ctx.fillStyle = '#ef4444'; ctx.fill(); ctx.fillStyle = 'rgba(239,68,68,0.12)'
   }
 
-  function appendPin(d, note) {
-    const pin = document.createElement('div')
-    pin.className = 'pin'
-    pin.style.left = `${note.point.x}px`
-    pin.style.top = `${note.point.y}px`
-    pin.textContent = String(d.pins.childElementCount + 1)
-    d.pins.appendChild(pin)
-  }
-
   function cancelDrawing(d) {
     const g = d.drawing
     if (!g) return
@@ -229,10 +230,11 @@
   function installDesignGestures(d) {
     const canvas = d.canvas
     const down = (event) => {
-      if (d.tool === 'edit' || d.drawing || event.button !== 0 || !event.isPrimary) return
+      if (state.lock.on || d.tool === 'edit' || d.drawing || event.button !== 0 || !event.isPrimary) return
       event.preventDefault()
       if (d.tool === 'note') {
-        designAnnotate({ kind: 'note', x: event.clientX, y: event.clientY })
+        if (d.noteEditor) finishNote(d)
+        else startNoteEditor(d, designNoteAt(d, event.clientX, event.clientY), true)
         return
       }
       const x = Math.round(event.clientX)
@@ -284,6 +286,9 @@
   function applyDesignTool(d) {
     if (!d.canvas) return
     cancelDrawing(d)
+    const notesEnabled = !state.lock.on && d.tool === 'note'
+    if (!notesEnabled) finishNote(d)
+    d.pins.inert = !notesEnabled
     d.canvas.style.pointerEvents = state.lock.on || d.tool === 'edit' ? 'none' : 'auto'
     placeOutline(d)
   }
@@ -336,7 +341,9 @@
   function designStart(options) {
     const d = state.design || (state.design = freshDesign())
     d.active = true
+    if (options?.noteLabels) d.noteLabels = options.noteLabels
     designEnsureHost(d)
+    if (options?.noteInset != null) designLayout(options)
     designSetTool({ tool: options?.tool || d.tool })
     if (!d._docHandlers) {
       const onClick = (event) => { if (event.isTrusted) designClickToEdit(event) }
@@ -416,21 +423,31 @@
 
   function designSelectorAt(d, x, y) {
     const previous = d.canvas.style.pointerEvents
+    const inert = d.pins.inert
+    d.pins.inert = true
     d.canvas.style.pointerEvents = 'none'
     try {
       const el = deepElementFromPoint(x, y)
       return el ? selectorOf(el) : ''
-    } finally { d.canvas.style.pointerEvents = previous }
+    } finally {
+      d.canvas.style.pointerEvents = previous
+      d.pins.inert = inert
+    }
+  }
+
+  function designNoteAt(d, left, top, text = '') {
+    const x = Math.round(Number(left) || 0)
+    const y = Math.round(Number(top) || 0)
+    return { kind: 'note', point: { x, y }, selector: designSelectorAt(d, x, y), text: clip(text, NOTE_LIMIT) }
   }
 
   function designAnnotate(options) {
     const d = requireDesign()
+    finishNote(d)
     const kind = String(options && options.kind || 'box')
     let ann
     if (kind === 'note') {
-      const x = Math.round(Number(options.x) || 0)
-      const y = Math.round(Number(options.y) || 0)
-      ann = { kind: 'note', point: { x, y }, selector: designSelectorAt(d, x, y), text: clip(String(options.text || ''), 500) }
+      ann = designNoteAt(d, options.x, options.y, options.text)
     } else if (kind === 'arrow') {
       ann = { kind: 'arrow', from: { x: Math.round(options.from.x), y: Math.round(options.from.y) }, to: { x: Math.round(options.to.x), y: Math.round(options.to.y) }, text: clip(String(options.text || ''), 300) }
     } else {
@@ -447,26 +464,30 @@
     d.annotations.push(ann)
     d.history.push(() => {
       d.annotations.pop()
-      if (ann.kind === 'note') d.pins.lastElementChild?.remove()
+      if (ann.kind === 'note') removePin(d, ann)
     })
-    if (ann.kind === 'note') appendPin(d, ann)
-    else drawAnnotations(d)
+    if (ann.kind === 'note') {
+      if (!d.noteViews.has(ann)) appendPin(d, ann)
+    } else drawAnnotations(d)
     return { ok: true, index: d.annotations.length - 1, count: d.annotations.length }
   }
 
   function designNoteText(options) {
     const d = requireDesign()
-    // Resolve at commit time: a new pin can appear between two toolbar polls.
     const index = options?.index == null ? d.annotations.findLastIndex(item => item.kind === 'note') : Number(options.index)
     const note = d.annotations[index]
     if (!note || note.kind !== 'note') throw coded('NOT_FOUND', 'no note at that index')
-    note.text = clip(String(options.text || ''), 500)
+    setNoteText(d, note, options.text)
     return { ok: true }
   }
 
   function designUndo() {
     const d = requireDesign()
-    if (d.drawing) { cancelDrawing(d); return { ok: true, edits: d.edits.length, annotations: d.annotations.length } }
+    if (d.drawing || d.noteEditor) {
+      cancelDrawing(d)
+      finishNote(d, false)
+      return { ok: true, edits: d.edits.length, annotations: d.annotations.length }
+    }
     finishInlineEdit(d)
     const revert = d.history.pop()
     if (!revert) return { ok: false }
@@ -486,6 +507,7 @@
   function designClear() {
     const d = requireDesign()
     cancelDrawing(d)
+    finishNote(d, false)
     finishInlineEdit(d)
     revertDesign(d)
     if (d.outline) d.outline.hidden = true
@@ -518,11 +540,12 @@
     }
   }
 
-  /** Keep committed shapes and numbered pins on the screenshot, not the selection outline. */
+  /** Keep committed shapes, pins and captions on the screenshot, not editing controls. */
   function designPrepareCapture() {
     const d = state.design
     if (!d) return { ok: true }
     cancelDrawing(d)
+    finishNote(d)
     finishInlineEdit(d)
     if (d.outline) d.outline.hidden = true
     return { ok: true }
@@ -532,6 +555,7 @@
     const d = state.design
     if (!d || !d.active) return { active: false }
     cancelDrawing(d)
+    finishNote(d, !options?.revert)
     finishInlineEdit(d)
     if (options?.revert) revertDesign(d)
     if (d.outlineFrame != null) cancelAnimationFrame(d.outlineFrame)

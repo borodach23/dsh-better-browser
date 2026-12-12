@@ -407,85 +407,40 @@ function DesignBar(props) {
   const { tab, onExit } = props
   const state = useStore(tab.store)
   const [info, setInfo] = useState(null)
-  const [noteText, setNoteText] = useState('')
-  const revision = useRef(0)
-  const pending = useRef(0)
-  const sending = useRef(false)
-  const refresh = useCallback(async (start = false) => {
-    const turn = ++revision.current
-    const summary = { summary: true }
-    let value = start ? null : await tab.call('designGet', summary, { timeoutMs: 3000 })
-    if (turn !== revision.current) return
-    if (!value?.active) value = await tab.call('designStart', summary, { timeoutMs: 6000 })
-    if (turn === revision.current && value) {
-      setInfo(current => JSON.stringify(current) === JSON.stringify(value) ? current : value)
-    }
-  }, [tab])
+  const [sending, setSending] = useState(false)
+  const toolbar = useRef(null)
+  const preview = useRef(null)
 
   useEffect(() => {
-    let stopped = false
-    let timer
-    const poll = async (start = false) => {
-      if (start || (tab.visible && !tab.userLocked() && !sending.current && !pending.current)) await refresh(start).catch(noop)
-      if (!stopped) timer = setTimeout(poll, 700)
-    }
-    void poll(true)
-    return () => {
-      stopped = true
-      revision.current += 1
-      clearTimeout(timer)
-      tab.call('designStop', { revert: true }, { timeoutMs: 6000 }).catch(noop)
-    }
-  }, [tab, state.url, refresh])
+    const session = new DesignPreview(tab, toolbar.current, setInfo)
+    preview.current = session
+    setInfo(null)
+    setSending(false)
+    session.start()
+    return () => { preview.current = null; session.stop() }
+  }, [tab, state.url])
+  useEffect(() => { preview.current?.layout() }, [state.fit, state.zoom])
 
-  const tool = info ? info.tool : 'edit'
-  const selected = info ? info.selected : null
+  const tool = info?.tool || 'edit'
+  const selected = info?.selected
   const hint = tool === 'edit' ? (selected ? t('design.selected', { tag: selected.tag }) : t('design.hint'))
-    : tool === 'freehand' ? t('design.draw') : t(`design.tool.${tool}`)
-  const counts = (info && info.counts) || { edits: 0, annotations: 0 }
-  const call = async (method, args) => {
-    const turn = ++revision.current
-    pending.current++
-    try {
-      await tab.call(method, args || {}, { timeoutMs: 6000 })
-      if (revision.current === turn) await refresh().catch(noop)
-      return true
-    } catch (error) {
-      const missingPin = method === 'designNoteText' && error?.code === 'NOT_FOUND'
-      if (revision.current === turn) tab.toast(missingPin ? t('design.tool.note') : t('failed', { message: errorMessage(error) }), { kind: 'error' })
-      return false
-    } finally {
-      pending.current--
-    }
-  }
+    : tool === 'freehand' ? t('design.draw') : tool === 'note' ? t('design.note.place') : t(`design.tool.${tool}`)
+  const counts = info?.counts || { edits: 0, annotations: 0 }
+  const call = (method, args) => preview.current?.change(method, args)
   const resize = (delta) => {
     if (!selected) { tab.toast(t('design.hint')); return }
     const size = parseFloat(selected.styles.fontSize)
     call('designStyle', { property: 'font-size', value: `${Math.max(6, (Number.isFinite(size) ? size : 16) + delta)}px` })
   }
   const recolor = (value) => { if (!selected) { tab.toast(t('design.hint')); return } call('designStyle', { property: 'color', value }) }
-  const applyNote = async () => {
-    if (noteText.trim() && await call('designNoteText', { text: noteText })) {
-      setNoteText(current => current === noteText ? '' : current)
-    }
-  }
   const send = async () => {
-    if (sending.current) return
-    sending.current = true
-    try {
-      await tab.call('designPrepareCapture', {}, { timeoutMs: 3000 }).catch(noop)
-      const result = await tab.call('designGet', {}, { timeoutMs: 3000 })
-      const total = result && result.counts ? result.counts.edits + result.counts.annotations : 0
-      if (!result || total === 0) { tab.toast(hint); return }
-      let frame
-      try { frame = await captureVisible(tab) } catch (_) { frame = undefined }
-      await sendDesignEdit(tab, result, frame)
-      onExit()
-    } catch (error) {
-      tab.toast(t('failed', { message: errorMessage(error) }), { kind: 'error' })
-    } finally {
-      sending.current = false
-    }
+    const session = preview.current
+    if (!session || session.sending) return
+    setSending(true)
+    const delivered = await session.send(hint)
+    if (preview.current !== session) return
+    setSending(false)
+    if (delivered) onExit()
   }
 
   const toolBtn = (name, icon) => h('button', {
@@ -498,18 +453,9 @@ function DesignBar(props) {
     onClick: () => call('designSetTool', { tool: name }),
   }, h(Icon, { name: icon }))
 
-  return h('div', { className: 'dbb-designbar', role: 'toolbar', 'aria-label': t('design') },
+  return h('div', { ref: toolbar, className: 'dbb-designbar', role: 'toolbar', 'aria-label': t('design'), 'aria-busy': sending },
     h('div', { className: 'dbb-dgroup' }, toolBtn('edit', 'textEdit'), toolBtn('freehand', 'edit'), toolBtn('box', 'box'), toolBtn('arrow', 'arrow'), toolBtn('note', 'note')),
-    tool === 'note'
-      ? h('input', {
-        className: 'dbb-dnote',
-        placeholder: t('design.note.prompt'),
-        value: noteText,
-        onChange: event => setNoteText(event.currentTarget.value),
-        onKeyDown: (event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.blur() } },
-        onBlur: applyNote,
-      })
-      : tool === 'edit' && selected ? h('div', { className: 'dbb-dgroup' },
+    tool === 'edit' && selected ? h('div', { className: 'dbb-dgroup' },
         h('button', { type: 'button', className: 'dbb-dtool', title: t('design.smaller'), 'aria-label': t('design.smaller'), onClick: () => resize(-2) }, 'A−'),
         h('button', { type: 'button', className: 'dbb-dtool', title: t('design.bigger'), 'aria-label': t('design.bigger'), onClick: () => resize(2) }, 'A+'),
         h('label', { className: 'dbb-dcolor', title: t('design.color') }, h('input', { type: 'color', 'aria-label': t('design.color'), onChange: event => recolor(event.currentTarget.value) })),
@@ -519,7 +465,7 @@ function DesignBar(props) {
       h('span', { className: 'dbb-dcount' }, t('design.counts', { edits: counts.edits, notes: counts.annotations })),
       h('button', { type: 'button', className: 'dbb-dtool', title: t('design.undo'), 'aria-label': t('design.undo'), onClick: () => call('designUndo', {}) }, h(Icon, { name: 'undo' })),
       h('button', { type: 'button', className: 'dbb-dtool', title: t('design.clear'), 'aria-label': t('design.clear'), onClick: () => call('designClear', {}) }, h(Icon, { name: 'trash' })),
-      h('button', { type: 'button', className: 'dbb-dtool dbb-dsend', title: t('design.send'), 'aria-label': t('design.send'), onClick: send }, h(Icon, { name: 'send' })),
+      h('button', { type: 'button', className: 'dbb-dtool dbb-dsend', title: t('design.send'), 'aria-label': t('design.send'), disabled: sending, onClick: send }, h(Icon, { name: 'send' })),
       h('button', { type: 'button', className: 'dbb-dtool', title: t('design.exit'), 'aria-label': t('design.exit'), onClick: onExit }, h(Icon, { name: 'close' }))))
 }
 
@@ -540,76 +486,57 @@ function FreezeChip(props) {
 function RecordBar(props) {
   const { tab } = props
   const [count, setCount] = useState(0)
-  const alive = useRef(true)
+  const [busy, setBusy] = useState('')
+  const recorder = useRef(null)
   const sending = useRef(false)
-  const buffer = useRef([])
-  const seen = useRef(new Set())
-  const startAt = useRef(0)
-  const startUrl = useRef('')
-  const lastUrl = useRef('')
-
-  // a step arrives as the page reports it and again with the next poll; doc and seq tell them apart
-  const take = useCallback((doc, step) => {
-    if (!step || typeof step !== 'object') return
-    const key = `${doc}:${step.seq}`
-    if (seen.current.has(key)) return
-    seen.current.add(key)
-    const { seq: _seq, at, ...rest } = step
-    const t = Math.max(0, (Number(at) || Date.now()) - startAt.current)
-    buffer.current.push({ ...rest, t })
-    buffer.current.sort((a, b) => a.t - b.t)
-    if (alive.current) setCount(buffer.current.length)
-  }, [])
-
-  const drain = useCallback((value) => {
-    if (!value) return
-    if (!value.active) {
-      tab.call('recordStart', {}, { timeoutMs: 6000 }).then((started) => {
-        const url = (started && started.url) || tab.state.url
-        if (lastUrl.current && url && url !== lastUrl.current) take(`load:${seen.current.size}`, { seq: 0, at: Date.now(), type: 'navigate', url })
-        lastUrl.current = url
-      }, noop)
-      return
-    }
-    for (const step of Array.isArray(value.steps) ? value.steps : []) take(value.doc, step)
-    lastUrl.current = value.url || lastUrl.current
-  }, [tab, take])
 
   useEffect(() => {
-    alive.current = true
-    startAt.current = Date.now()
-    buffer.current = []
-    seen.current = new Set()
-    startUrl.current = tab.state.url
-    lastUrl.current = tab.state.url
-    tab.flowListeners.add(take)
-    tab.call('recordStart', {}, { timeoutMs: 6000 }).then((value) => { if (value && value.url) { startUrl.current = value.url; lastUrl.current = value.url } }, noop)
-    const timer = setInterval(() => { tab.call('recordGet', {}, { timeoutMs: 3000 }).then(drain, noop) }, 800)
-    return () => { alive.current = false; clearInterval(timer); tab.flowListeners.delete(take); tab.call('recordStop', {}, { timeoutMs: 6000 }).catch(noop) }
-  }, [tab, drain, take])
+    const flow = new FlowRecorder(tab, setCount)
+    const session = { flow, active: () => recorder.current === session }
+    recorder.current = session
+    sending.current = false
+    setBusy('')
+    setCount(0)
+    flow.start()
+    return () => { recorder.current = null; flow.cancel() }
+  }, [tab])
 
-  const finish = async (deliver) => {
-    if (sending.current) return
+  const close = () => {
+    const session = recorder.current
+    if (!session) return
+    recorder.current = null
+    session.flow.cancel()
+    tab.store.patch({ recording: false })
+  }
+
+  const send = async () => {
+    const session = recorder.current
+    if (!session || sending.current) return
     sending.current = true
+    setBusy('flush')
     try {
-      if (deliver) {
-        const value = await tab.call('recordGet', { flush: true }, { timeoutMs: 3000 }).catch(() => null)
-        drain(value)
-        let frame
-        try { frame = await captureVisible(tab) } catch (_) { frame = undefined }
-        await sendFlow(tab, { startUrl: startUrl.current, url: tab.state.url, durationMs: Date.now() - startAt.current, steps: buffer.current }, frame)
-      }
+      const result = await session.flow.stop()
+      if (!result || !session.active()) return
+      const frame = session.draft ? undefined : await captureVisible(tab).catch(noop)
+      if (!session.active()) return
+      setBusy('send')
+      const delivered = await sendFlow(tab, result, frame, session)
+      if (session.active() && delivered) close()
     } catch (error) {
-      tab.toast(t('failed', { message: errorMessage(error) }), { kind: 'error' })
+      if (session.active()) tab.toast(t('failed', { message: errorMessage(error) }), { kind: 'error' })
     } finally {
-      sending.current = false
-      tab.store.patch({ recording: false })
+      // A stopped recording remains available if the composer rejected it.
+      if (session.active()) {
+        sending.current = false
+        setBusy('retry')
+      }
     }
   }
 
+  const retry = busy === 'retry'
   return h('div', { className: 'dbb-recordbar', role: 'status' },
-    h('span', { className: 'dbb-rec-dot' }),
-    h('span', null, t('record.on', { count })),
-    h('button', { type: 'button', className: 'dbb-btn dbb-primary', onClick: () => finish(true) }, t('record.stop')),
-    h('button', { type: 'button', className: 'dbb-btn', onClick: () => finish(false) }, t('record.discard')))
+    !busy ? h('span', { className: 'dbb-rec-dot' }) : null,
+    h('span', null, t(busy ? 'record.stopped' : 'record.on', { count })),
+    h('button', { type: 'button', className: 'dbb-btn dbb-primary', disabled: Boolean(busy) && !retry, onClick: send }, t(retry ? 'record.retry' : 'record.stop')),
+    h('button', { type: 'button', className: 'dbb-btn', disabled: busy === 'send', onClick: close }, t('record.discard')))
 }

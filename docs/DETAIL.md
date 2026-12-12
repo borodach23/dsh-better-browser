@@ -9,11 +9,14 @@ chat. The interface follows the DSH language (English or Russian).
   to chat. Shift-click to pick several. Press Esc to finish.
 - **Ctrl+Shift+S** — drag to capture a region with the text and elements inside it.
 - Record a flow to share the steps, failed requests and console errors.
-- In design mode, draw freehand with the pencil or choose **T** and double-click to edit text.
-  Send the marked screenshot and the edits to chat.
+- In design mode, circle an area with the pencil. Choose **Add a note**, click on the page
+  and type beside the pin. Press **Enter** to keep the caption in the screenshot or **Esc** to cancel.
+- To change the text on the page itself, choose **T** and double-click the text.
+  Send the marked screenshot and the edits to your chat draft before leaving design mode.
 
 Open **More** for **Device**, **Capture & export**, **Tools** and **Site data**. Try a phone
-layout, export a PDF, inspect the console or clear the current site's data.
+layout, export a PDF, inspect the console or clear the current site's data. Use the arrow
+keys to navigate. **Esc** goes back one level or closes the menu.
 
 ## Control the tab
 

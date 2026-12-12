@@ -230,10 +230,11 @@ function reportDelivery(tab, how, okText, imageWarning = '') {
   if (how === 'quote' || how === 'text') {
     if (imageWarning) tab.toast(imageWarning, { kind: 'error' })
     else tab.toast(okText)
-    return
+    return true
   }
   const message = t(how === 'clipboard' ? 'chat.unavailable' : 'chat.noComposer')
   tab.toast(message, { kind: 'error' })
+  return false
 }
 
 /** Only claim a fallback file when the host actually returned one. */
@@ -251,6 +252,35 @@ async function deliverImage(tab, canvas, id, name) {
   } catch (_) {
     return false
   }
+}
+
+/** Keep a prepared quote separate from its attachments. Retrying draft insertion
+ * must not store a second recording or attach a new screenshot of a different page. */
+async function visualDraft(tab, tool, { title, data, frame, lines }, active) {
+  const current = () => !tab.disposed && (!active || active())
+  if (!current()) return
+  const kind = { region: 'region', design: 'design-edit', flow: 'flow-recording' }[tool]
+  const saved = await storeSelection(tab, kind, title, data, frame)
+  if (!current()) return
+  const attached = frame ? await deliverImage(tab, frame, saved.id, `browser-${tool}-${saved.id || Date.now().toString(36)}.png`) : false
+  if (!current()) return
+  const label = t(`q.${tool}`)
+  const body = [pageHeader(label, tab, title, saved.id)]
+  const image = imageLine(saved.id, saved.path, attached)
+  if (image) body.push(image)
+  body.push(...lines)
+  if (saved.id) body.push(t('q.details', { id: saved.id }))
+  return {
+    summary: { label, title, detail: hostOf(tab.state.url), body: body.join('\n') },
+    added: t(`${tool}.added`),
+    warning: frame && imageWarning(saved, attached),
+  }
+}
+
+async function insertVisualDraft(tab, draft) {
+  if (!draft || tab.disposed) return false
+  const how = await sendQuote(tab.session.id, draft.summary.body, draft.summary)
+  return reportDelivery(tab, how, draft.added, draft.warning)
 }
 
 /** One picked element (from the picker or the context menu). */
@@ -275,21 +305,15 @@ async function sendRegion(tab, rect, frame) {
   } catch (_) {
     info = { elements: [], text: '' }
   }
-  const size = `${Math.round(rect.width)}×${Math.round(rect.height)}`
-  const saved = await storeSelection(tab, 'region', size, { rect, elements: info.elements, text: info.text }, frame)
-  const attached = await deliverImage(tab, frame, saved.id, `browser-region-${saved.id || Date.now().toString(36)}.png`)
-  const lines = [pageHeader(t('q.region'), tab, size, saved.id)]
-  const image = imageLine(saved.id, saved.path, attached)
-  if (image) lines.push(image)
+  const title = `${Math.round(rect.width)}×${Math.round(rect.height)}`
+  const lines = []
   if (Array.isArray(info.elements) && info.elements.length) {
     lines.push(`${t('q.elements')}:`)
     for (const el of info.elements.slice(0, 12)) lines.push(`- ${el.role || el.tag || t('q.element')}${el.name ? ` "${clip(el.name, 80)}"` : ''}${el.selector ? ` — \`${el.selector}\`` : ''}`)
   }
   if (info.text) lines.push(`${t('q.textLabel')}: "${clip(String(info.text).replace(/\s+/g, ' ').trim(), 600)}"`)
-  if (saved.id) lines.push(t('q.details', { id: saved.id }))
-  const text = lines.join('\n')
-  const summary = { label: t('q.region'), title: size, detail: hostOf(tab.state.url), body: text }
-  reportDelivery(tab, await sendQuote(tab.session.id, text, summary), t('region.added'), imageWarning(saved, attached))
+  const data = { rect, elements: info.elements, text: info.text }
+  return insertVisualDraft(tab, await visualDraft(tab, 'region', { title, data, lines, frame }))
 }
 
 /** A screenshot of the visible area or the whole page. */
@@ -345,7 +369,7 @@ function designEditLines(result) {
     }
   }
   for (const ann of annotations.slice(0, 40)) {
-    if (ann.kind === 'note') lines.push(`- ${t('q.note')} @${ann.point.x},${ann.point.y}${ann.selector ? ` \`${ann.selector}\`` : ''}${ann.text ? `: ${clip(ann.text, 200)}` : ''}`)
+    if (ann.kind === 'note') lines.push(`- ${t('q.note')} @${ann.point.x},${ann.point.y}${ann.selector ? ` \`${ann.selector}\`` : ''}${ann.text ? `: ${clip(ann.text, 500)}` : ''}`)
     else if (ann.kind === 'box') lines.push(`- ${t('q.box')} ${ann.rect.width}×${ann.rect.height}${ann.selector ? ` \`${ann.selector}\`` : ''}${ann.text ? `: ${clip(ann.text, 200)}` : ''}`)
     else if (ann.kind === 'freehand') lines.push(`- ${t('q.freehand')} @${ann.rect.x},${ann.rect.y} ${ann.rect.width}×${ann.rect.height}${ann.selector ? ` \`${ann.selector}\`` : ''}`)
     else if (ann.kind === 'arrow') lines.push(`- ${t('q.arrow')}${ann.text ? `: ${clip(ann.text, 200)}` : ''}`)
@@ -354,22 +378,15 @@ function designEditLines(result) {
 }
 
 /** Direct edits (text/style/hide) and annotations from design mode, with an annotated screenshot. */
-async function sendDesignEdit(tab, result, frame) {
+async function sendDesignEdit(tab, result, frame, active) {
   const edits = Array.isArray(result.edits) ? result.edits : []
   const annotations = Array.isArray(result.annotations) ? result.annotations : []
   const note = clip(String(result.note || ''), 2000)
   const title = t('design.summary', { edits: edits.length, notes: annotations.length })
-  const saved = await storeSelection(tab, 'design-edit', title, { edits, annotations, note }, frame)
-  const attached = frame ? await deliverImage(tab, frame, saved.id, `browser-design-${saved.id || Date.now().toString(36)}.png`) : false
-  const lines = [pageHeader(t('q.design'), tab, title, saved.id)]
-  const image = imageLine(saved.id, saved.path, attached)
-  if (image) lines.push(image)
-  const body = designEditLines(result)
-  if (body.length) lines.push(...body)
+  const lines = designEditLines(result)
   if (note) lines.push(`${t('q.note')}: ${clip(note, 500)}`)
-  if (saved.id) lines.push(t('q.details', { id: saved.id }))
-  const text = lines.join('\n')
-  reportDelivery(tab, await sendQuote(tab.session.id, text, { label: t('q.design'), title, detail: hostOf(tab.state.url), body: text }), t('design.added'), frame && imageWarning(saved, attached))
+  const data = { edits, annotations, note }
+  return insertVisualDraft(tab, await visualDraft(tab, 'design', { title, data, lines, frame }, active))
 }
 
 /** A recorded user flow as a numbered step list (pure, so it is unit-tested). */
@@ -390,7 +407,8 @@ function flowStepsText(result) {
 }
 
 /** A recorded user flow: steps, network, console errors and a final screenshot. */
-async function sendFlow(tab, result, frame) {
+async function sendFlow(tab, result, frame, delivery = {}) {
+  if (delivery.draft) return insertVisualDraft(tab, delivery.draft)
   const steps = Array.isArray(result.steps) ? result.steps : []
   let network = []
   try { network = ((await tab.call('network', { limit: 40 })) || {}).entries || [] } catch (_) { network = [] }
@@ -405,17 +423,12 @@ async function sendFlow(tab, result, frame) {
     network: network.slice(-40).map(entry => ({ method: entry.method, url: entry.url, status: entry.status, type: entry.type, failed: entry.failed === true })),
     console: consoleErrors.map(entry => ({ level: entry.level, text: clip(entry.text, 500), source: entry.source, line: entry.line })),
   }
-  const saved = await storeSelection(tab, 'flow-recording', title, data, frame)
-  const attached = frame ? await deliverImage(tab, frame, saved.id, `browser-flow-${saved.id || Date.now().toString(36)}.png`) : false
-  const lines = [pageHeader(t('q.flow'), tab, title, saved.id)]
-  const image = imageLine(saved.id, saved.path, attached)
-  if (image) lines.push(image)
+  const lines = []
   if (steps.length) lines.push(fence(flowStepsText(result), 'text'))
   if (failures.length) lines.push(`${t('flow.failed')}: ${failures.slice(0, 8).map(entry => `${entry.status || 'ERR'} ${clip(entry.url, 120)}`).join('; ')}`)
   if (consoleErrors.length) lines.push(`${t('q.console')}: ${consoleErrors.slice(0, 5).map(entry => `[${entry.level}] ${clip(entry.text, 160)}`).join(' | ')}`)
-  if (saved.id) lines.push(t('q.details', { id: saved.id }))
-  const text = lines.join('\n')
-  reportDelivery(tab, await sendQuote(tab.session.id, text, { label: t('q.flow'), title, detail: hostOf(tab.state.url), body: text }), t('flow.added'), frame && imageWarning(saved, attached))
+  delivery.draft = await visualDraft(tab, 'flow', { title, data, lines, frame }, delivery.active)
+  return insertVisualDraft(tab, delivery.draft)
 }
 
 /** Page zoom between the guest's CSS pixels and the embedder's pixels. */

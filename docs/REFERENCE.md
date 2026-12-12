@@ -20,15 +20,24 @@ The interface follows the DSH language (English or Russian).
   elements inside it. The context menu can also quote a selection, send or inspect an element,
   or open a link in another tab.
 - **Design mode.** Select **T**, then double-click text to edit it, change its size or colour,
-  or hide the element. Drag with the **pencil** to draw freehand. Undo removes one stroke at a time.
-  You can also add arrows, boxes and notes. Send the annotated screenshot and selectors with before/after
-  values to chat. Leaving the mode reverts the preview; it does not edit your source files.
+  or hide the element. Drag with the **pencil** to draw freehand, or add arrows and boxes.
+  Send adds the visible annotated screenshot and a list of edits with selectors to the chat draft.
+  Leaving the mode reverts the preview; it does not edit your source files.
+- **Add a note.** Click on the page and type next to the numbered pin (up to 500 characters).
+  Press Enter, click **Done** or click outside to save. Shift+Enter inserts a new line.
+  Esc or **Cancel** discards the edit. With the note tool active, click a caption or its pin to
+  edit it again. Undo reverses one change, including a caption edit. Empty new notes are discarded.
+  Marks stay at viewport coordinates, not on moving elements. Long captions scroll inside their
+  cards; the screenshot shows the visible portion. Send before navigating or exiting design mode.
 - **Record a flow.** Reproduce a bug, then stop and send the steps, failed requests, console
   errors and final screenshot. The recording can become a [Playwright test](#playwright-export).
-  Use test data: ordinary input can appear in the recording.
+  Interactions with the note editor are excluded from the step list. If draft insertion fails,
+  **Retry sending** uses the stopped recording. Use test data: ordinary site input can appear
+  in the recording.
 - **More** groups device presets under **Device**, screenshots and PDF under **Capture & export**,
-  diagnostics under **Tools**, and session and storage controls under **Site data**. DevTools
-  availability depends on your DSH build. See [Settings](#settings) for the plugin preferences.
+  diagnostics under **Tools**, and session and storage controls under **Site data**. Use ↑/↓
+  or Home/End to move, → to enter a section and ← or Esc to return. Tab leaves the menu.
+  DevTools availability depends on your DSH build. See [Settings](#settings) for plugin preferences.
 
 ### Sharing control
 
@@ -360,7 +369,9 @@ references, checks targets and collects selection data.
   and preview. `client/NN-*.js` runs in filename order. `client/guest/NN-*.js` expands inside
   `guestRuntime` in `30-guest.js`: this function is serialized into the page and cannot depend
   on variables from the desktop factory. Edit the fragments and rebuild, not `client.js`.
-- `50-browser.js` owns the tab lifecycle. The pointer, tracing and chat sessions live separately.
+- `50-browser.js` owns the tab lifecycle. The pointer, console, tracing and chat sessions live
+  separately. `74-design.js` serializes preview edits, captures and cleanup. `75-flow.js` merges
+  live events and incremental replies using a per-document sequence number.
   Commands in `64-` through `67-` register in `68-dispatch.js`; duplicate operations fail at startup.
 - `skills/better-browser/SKILL.md` contains agent guidance. `locale/*.json` links DSH to the
   localized `docs/DETAIL*.md` pages and their shared `preview.svg`.
@@ -373,8 +384,10 @@ references, checks targets and collects selection data.
   The optional `DBB_DSH_ASAR` check patches
   an in-memory copy of the application archive, not the installation.
 - `npm run bench:design` measures the JSON response sizes and synchronous dispatch time for
-  60 synthetic scroll events with 100 notes. Compare medians on the same machine. This is not
-  a frame-rate measurement or a CI timing threshold.
+  60 synthetic scroll events with 100 notes. `npm run bench:client` counts store notifications
+  during a burst of 5,000 messages in one simulated frame, unchanged patches and pending toast
+  timers. The console keeps the latest 1,000 groups, including their repeat counts. Compare
+  medians on the same machine. Neither benchmark measures frame rate or sets a CI time limit.
 
 [MIT license](../LICENSE)
 
@@ -384,8 +397,9 @@ From a source checkout, `npm ci` installs React for the test harness only. DSH s
 at runtime. With Chromium and `puppeteer-core` available, `npm run preview` renders both
 languages using the real sidebar components, a local fixture and a stub Desktop bridge.
 It checks the four frame edges, small docks, control handoff, menu bounds, keyboard
-navigation, DockKit gestures and the design tools. It writes `docs/icon.png` from `docs/icon.svg` and the six PNGs listed in
-`screenshots.json`. No private session or third-party site is used.
+navigation, DockKit gestures and note placement with multiple toolbars open. It writes
+`docs/icon.png` from `docs/icon.svg` and the six PNGs listed in `screenshots.json`.
+No private session or third-party site is used.
 
 Before submitting a release, run `npm run check`, `npm test` and `npm pack --dry-run`.
 For [DSHMarket](https://github.com/Sun-0306/dshmarket), follow the

@@ -95,15 +95,19 @@ function primaryKey() {
   return isMacPlatform() ? '⌘' : 'Ctrl'
 }
 
+function useSavedTab(props, id) {
+  return typeof props.useStore === 'function' ? props.useStore(store => store?.byTab?.[id]) : undefined
+}
+
 function BrowserBody(props) {
   const info = props.useTabInfo()
   const dock = info.tab
   const session = props.browserSession instanceof SessionBrowser ? props.browserSession : manager.session(props.sessionId)
-  const saved = typeof props.useStore === 'function' ? props.useStore(store => (store && store.byTab ? store.byTab[dock.id] : undefined)) : undefined
+  const saved = useSavedTab(props, dock.id)
   const tab = useMemo(() => {
     const fresh = !session.tabs.has(dock.id)
     const created = session.ensureTab(dock.id)
-    if (fresh) created.profile = profileName(((dock.navigation && dock.navigation.params) || {}).profile) || profileName(saved && saved.profile)
+    if (fresh) created.profile = profileName(session.navigationParams(dock)?.profile) || profileName(saved?.profile)
     return created
   }, [session, dock.id])
   const state = useStore(tab.store)
@@ -124,7 +128,8 @@ function BrowserBody(props) {
     tab.contentRoot = content
     tab.attach(viewportRef.current)
     return () => {
-      if (tab.contentRoot === content) tab.contentRoot = undefined
+      if (tab.contentRoot !== content) return
+      tab.contentRoot = undefined
       tab.detach()
     }
   }, [tab])
@@ -149,7 +154,11 @@ function BrowserBody(props) {
   useEffect(() => {
     const signal = dock.signal
     if (!signal) return undefined
-    const onAbort = () => session.closeTab(tab.id, !manager.isTabOpen(session.id, tab.id))
+    const owner = contentRef.current
+    const onAbort = () => {
+      if (tab.disposed || (tab.contentRoot && tab.contentRoot !== owner)) return
+      session.closeTab(tab.id, !manager.isTabOpen(session.id, tab.id))
+    }
     if (signal.aborted) {
       onAbort()
       return undefined
@@ -158,17 +167,19 @@ function BrowserBody(props) {
     return () => signal.removeEventListener('abort', onAbort)
   }, [tab, session, dock.signal])
 
-  const revision = dock.navigation ? Number(dock.navigation.revision) || 0 : 0
+  const revision = Number(dock.navigation?.revision) || 0
   useEffect(() => {
-    const params = (dock.navigation && dock.navigation.params) || {}
-    if (revision > tab.lastRevision) {
+    if (tab.disposed || tab.contentRoot !== contentRef.current) return
+    const params = session.navigationParams(dock)
+    if (params && revision > tab.lastRevision) {
       tab.lastRevision = revision
-      if (typeof params.url === 'string' && params.url !== '' && (!tab.userLocked() || session.openWaiters.has(params.open))) {
+      const requested = typeof params.open === 'string'
+      if (typeof params.url === 'string' && params.url !== '' && (requested || !tab.userLocked())) {
         const parsed = parseAddress(params.url, settings().searchUrl)
         if (parsed.ok) void tab.navigate(parsed.url)
         else tab.store.patch({ error: { code: undefined, description: addressError(parsed.reason), url: clip(params.url, 300) } })
       }
-      if (typeof params.open === 'string') session.resolveOpen(params.open, tab)
+      if (requested) session.resolveOpen(params.open, tab)
       return
     }
     const current = tab.state
@@ -180,8 +191,15 @@ function BrowserBody(props) {
   useEffect(() => {
     setDraft(null)
     setMenu(null)
+    setProblem('')
     if (tab.state.frozen) tab.store.patch({ frozen: false })
   }, [tab, state.url])
+
+  useEffect(() => {
+    if (!problem) return
+    const timer = setTimeout(() => setProblem(''), 3500)
+    return () => clearTimeout(timer)
+  }, [problem])
 
   const setMode = useCallback(mode => tab.store.patch({ mode, contextMenu: undefined }), [tab])
   const page = isWebUrl(state.url) && state.started && !state.error && !state.crashed
@@ -201,18 +219,10 @@ function BrowserBody(props) {
       })
     }
   }, [tab, lockedNow])
-  const togglePick = useCallback(() => {
-    if (!isWebUrl(tab.state.url) || tab.userLocked()) return
-    setMode(tab.state.mode === 'pick' ? 'idle' : 'pick')
-  }, [tab, setMode])
-  const toggleRegion = useCallback(() => {
-    if (!isWebUrl(tab.state.url) || tab.userLocked()) return
-    setMode(tab.state.mode === 'region' ? 'idle' : 'region')
-  }, [tab, setMode])
-  const toggleDesign = useCallback(() => {
-    if (!isWebUrl(tab.state.url) || tab.userLocked()) return
-    setMode(tab.state.mode === 'design' ? 'idle' : 'design')
-  }, [tab, setMode])
+  const toggleMode = useCallback(mode => {
+    if (!page || tab.userLocked()) return
+    setMode(tab.state.mode === mode ? 'idle' : mode)
+  }, [tab, page, setMode])
   const toggleFreeze = useCallback(() => {
     if (!isWebUrl(tab.state.url) || tab.userLocked()) return
     const next = !tab.state.frozen
@@ -234,14 +244,13 @@ function BrowserBody(props) {
   useEffect(() => {
     const listener = (action) => {
       if (tab.userLocked()) return
-      if (action === 'pick') togglePick()
-      else if (action === 'region') toggleRegion()
+      if (action === 'pick' || action === 'region') toggleMode(action)
       else if (action === 'find') tab.store.patch({ findOpen: true })
       else if (action === 'address') focusAddress()
     }
     tab.keyListeners.add(listener)
     return () => tab.keyListeners.delete(listener)
-  }, [tab, togglePick, toggleRegion, focusAddress])
+  }, [tab, toggleMode, focusAddress])
 
   const report = useCallback((error) => {
     tab.toast(t('failed', { message: errorMessage(error) }), { kind: 'error' })
@@ -254,8 +263,8 @@ function BrowserBody(props) {
     if (tab.userLocked()) return
     const primary = event.ctrlKey || event.metaKey
     let handled = true
-    if (primary && event.shiftKey && !event.altKey && event.code === 'KeyC') togglePick()
-    else if (primary && event.shiftKey && !event.altKey && event.code === 'KeyS') toggleRegion()
+    if (primary && event.shiftKey && !event.altKey && event.code === 'KeyC') toggleMode('pick')
+    else if (primary && event.shiftKey && !event.altKey && event.code === 'KeyS') toggleMode('region')
     else if (primary && !event.shiftKey && !event.altKey && event.code === 'KeyF' && page) tab.store.patch({ findOpen: true })
     else if (primary && !event.shiftKey && !event.altKey && event.code === 'KeyL') focusAddress()
     else if (event.key === 'Escape' && state.mode !== 'idle') setMode('idle')
@@ -271,10 +280,7 @@ function BrowserBody(props) {
     if (tab.userLocked()) return
     const parsed = parseAddress(draft === null ? state.url : draft, config.searchUrl)
     if (!parsed.ok) {
-      if (parsed.reason !== 'empty') {
-        setProblem(addressError(parsed.reason))
-        setTimeout(() => setProblem(''), 3500)
-      }
+      if (parsed.reason !== 'empty') setProblem(addressError(parsed.reason))
       return
     }
     setProblem('')
@@ -367,7 +373,8 @@ function BrowserBody(props) {
   const moreMenu = menu && !lockedNow ? h(MoreMenu, {
     tab, page, position: menu, trigger: moreRef, onClose: closeMenu,
     actions: {
-      device: chooseDevice, pick: togglePick, region: toggleRegion, design: toggleDesign, freeze: toggleFreeze, record: toggleRecord,
+      device: chooseDevice, pick: () => toggleMode('pick'), region: () => toggleMode('region'),
+      design: () => toggleMode('design'), freeze: toggleFreeze, record: toggleRecord,
       visible: shotVisible, full: shotFull, quote: quoteSelection, pdf: savePdf,
       clear: clearSite, reset: resetSession, settings: openSettings,
       find: () => tab.store.patch({ findOpen: true }),
@@ -434,9 +441,9 @@ function BrowserBody(props) {
         }),
         problem ? h('div', { className: 'dbb-address-error', role: 'alert' }, problem) : null),
       config.securityPreset === 'full' ? h(ToolButton, { icon: 'unlock', label: t('full.badge'), disabled: lockedNow, warn: true, onClick: openSettings }) : null,
-      h(ToolButton, { icon: 'pick', label: t('pick'), disabled: !page || lockedNow, pressed: state.mode === 'pick', onClick: togglePick }),
-      h(ToolButton, { icon: 'region', label: t('region'), disabled: !page || lockedNow, pressed: state.mode === 'region', onClick: toggleRegion }),
-      h(ToolButton, { icon: 'edit', label: t('design'), disabled: !page || lockedNow, pressed: state.mode === 'design', onClick: toggleDesign }),
+      h(ToolButton, { icon: 'pick', label: t('pick'), disabled: !page || lockedNow, pressed: state.mode === 'pick', onClick: () => toggleMode('pick') }),
+      h(ToolButton, { icon: 'region', label: t('region'), disabled: !page || lockedNow, pressed: state.mode === 'region', onClick: () => toggleMode('region') }),
+      h(ToolButton, { icon: 'edit', label: t('design'), disabled: !page || lockedNow, pressed: state.mode === 'design', onClick: () => toggleMode('design') }),
       h(ToolButton, { icon: 'freeze', label: t('freeze'), disabled: !page || lockedNow, pressed: Boolean(state.frozen), onClick: toggleFreeze }),
       h(ToolButton, { icon: 'record', label: t('record'), disabled: !page || lockedNow, pressed: Boolean(state.recording), onClick: toggleRecord }),
       h(ToolButton, { icon: 'console', label: t('console'), disabled: lockedNow, pressed: state.consoleOpen, badge: state.consoleErrors, onClick: () => tab.store.patch({ consoleOpen: !tab.state.consoleOpen }) }),
@@ -474,14 +481,14 @@ function BrowserTitle(props) {
   const dock = info.tab
   useStore(manager.revision)
   useStore(transport.settings)
-  const live = manager.findTab(dock.id)
+  const live = manager.findTab(dock.id, props.sessionId)
   const state = useStore(live ? live.store : undefined)
   const titleRef = useRef(null)
   const locked = Boolean(live?.userLocked())
   useLayoutEffect(() => {
     if (locked) return guardDock(titleRef.current, live)
   }, [live, locked, info.panel?.id, dock.visible])
-  const saved = typeof props.useStore === 'function' ? props.useStore(store => (store && store.byTab ? store.byTab[dock.id] : undefined)) : undefined
+  const saved = useSavedTab(props, dock.id)
   const fallback = typeof dock.title === 'string' && dock.title ? dock.title : t('tab.title')
   const title = (state && (state.title || (state.restore && state.restore.title))) || (saved && saved.title) || fallback
   const profile = (live && live.profile) || profileName(saved && saved.profile)

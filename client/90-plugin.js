@@ -89,6 +89,12 @@ function step(label, fn) {
 
 function install(ctx) {
   manager.ctx = ctx
+  step('lifetime', () => ctx.effect(() => () => {
+    if (appliedContext !== ctx) return
+    appliedContext = undefined
+    manager.dispose()
+    manager.ctx = undefined
+  }, `${PLUGIN_ID}: tabs`))
   step('styles', () => ctx.effect(() => installStyles(), `${PLUGIN_ID}: styles`))
   installSettings(ctx)
   if (!desktopBridge()) {
@@ -96,10 +102,6 @@ function install(ctx) {
     return
   }
   const store = createPersistStore()
-  step('lifetime', () => ctx.effect(() => () => {
-    manager.dispose()
-    manager.ctx = undefined
-  }, `${PLUGIN_ID}: tabs`))
   step('workspaces', () => ctx.inject(['workspaces'], (scope) => {
     scope.effect(() => {
       const source = scope.workspaces && scope.workspaces.list

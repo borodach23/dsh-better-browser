@@ -78,6 +78,15 @@ test('a reloaded window fails in-flight commands instead of running them twice',
   assert.deepEqual(await core.poll({ clientId: CLIENT, epoch, waitMs: 0 }), { kind: 'reset' })
 })
 
+test('a fresh hello wakes outstanding polls from the previous window generation immediately', async () => {
+  const { core } = makeCore()
+  const { epoch } = core.hello({ clientId: CLIENT })
+  const previous = core.poll({ clientId: CLIENT, epoch })
+  core.hello({ clientId: CLIENT })
+  assert.equal(core.clients.get(CLIENT).wakers.size, 0)
+  assert.deepEqual(await previous, { kind: 'reset' })
+})
+
 test('cancelling a delivered command tells the window to stop it', async () => {
   const { core } = makeCore()
   const { epoch } = core.hello({ clientId: CLIENT, sessions: ['s1'] })

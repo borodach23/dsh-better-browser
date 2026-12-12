@@ -1,6 +1,6 @@
 {
   "name": "dsh-better-browser",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "icon": "docs/icon.svg",
   "description": "Browser with shared AI control. Mark up pages and turn recordings into Playwright tests.",
   "author": "borodach23",
@@ -40,6 +40,7 @@
     "build": "node scripts/build-client.mjs",
     "prepack": "npm run check",
     "preview": "node test/ui.test.mjs --preview",
+    "bench:client": "node scripts/bench-client.mjs",
     "bench:design": "node scripts/bench-design.mjs",
     "check": "node scripts/build-client.mjs --check && node --check client.js",
     "test": "node scripts/build-client.mjs --check && node scripts/test.mjs",

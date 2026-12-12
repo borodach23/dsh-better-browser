@@ -2,6 +2,6 @@ url: https://github.com/borodach23/dsh-better-browser
 name: borodach23/dsh-better-browser
 category: browser
 description:
-  en: Share a DSH Desktop browser tab with your agent, mark up screenshots freehand, preview text edits and export recorded flows as Playwright tests.
-  zh: 在 DSH 桌面端与智能体共享浏览器标签页，手绘标注截图、预览文字修改，并将录制的操作流程导出为 Playwright 测试。
+  en: Share a browser tab with your agent in DSH Desktop. Circle elements, pin notes to the page, preview text edits and export recorded flows as Playwright tests.
+  zh: 在 DSH 桌面端与智能体共享浏览器标签页。圈出页面元素、添加批注、预览文字修改，并将录制的操作流程导出为 Playwright 测试。
 icon: https://raw.githubusercontent.com/borodach23/dsh-better-browser/main/docs/icon.png

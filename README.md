@@ -41,13 +41,20 @@ text and, when available, the source component. Try asking:
   **Tools** and **Site data**.
 
 <details>
-<summary>Mark an area or edit text</summary>
+<summary>Circle an element, add a note or edit text</summary>
 
-In design mode, use the pencil to circle anything on the page. Undo removes one stroke at a time.
-Choose **T** and double-click text to edit it. Send adds the annotated screenshot and change
-list to the chat draft. Leaving design mode reverts the page preview.
+In design mode, circle an element with the pencil. Choose **Add a note**, click beside
+the circle and start typing. The editor opens next to the pin.
 
-![Pencil and text tools in design mode](docs/design.en.png)
+Press **Enter** or click outside to keep the caption on the page. **Shift+Enter** inserts
+a line break and **Esc** cancels the edit. With the note tool selected, click the caption
+or the pin to edit it again.
+
+![A circled button with a note suggesting a new label](docs/design.en.png)
+
+To edit the page itself, choose **T** and double-click text. Undo removes the last change.
+Send adds the change list and annotated screenshot to your chat draft. Leaving design mode
+removes the annotations and reverts the page preview.
 
 </details>
 

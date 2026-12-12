@@ -30,6 +30,13 @@ export const EXPORT_NAMES = [
 /** Cross-realm values → plain JSON for deep comparisons. */
 export const plain = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)))
 
+/** A manually completed guest or bridge response. Also runs on Node 20. */
+export function deferred() {
+  let resolve
+  const promise = new Promise(done => { resolve = done })
+  return { promise, resolve }
+}
+
 /* ---------------- renderer DOM ---------------- */
 
 export class FakeElement extends EventTarget {

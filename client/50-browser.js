@@ -1,6 +1,5 @@
 /* ---------------- one tab ---------------- */
 
-const CONSOLE_LIMIT = 1000
 const WAIT_RANK = { commit: 1, domcontentloaded: 2, load: 3 }
 /** How long a popup tab DSH opened and the handle the page got may arrive apart to be matched. */
 const POPUP_MATCH_MS = 5000
@@ -228,7 +227,7 @@ class BrowserTab {
     this.cursor = this.pointer.store
     this.agentCommands = new Map()
     this.turnTimer = undefined
-    this.console = []
+    this.consoleLog = new TabConsole(this.store)
     this.element = undefined
     this.lease = undefined
     this.container = undefined
@@ -239,7 +238,6 @@ class BrowserTab {
     this.pendingNav = undefined
     this.firstDocument = true
     this.guestAbort = undefined
-    this.creating = false
     this.nonce = randomId()
     this.waiters = new Set()
     this.lastRevision = 0
@@ -321,9 +319,8 @@ class BrowserTab {
   /* ----- lifetime ----- */
 
   attach(container) {
-    if (this.disposed) return
-    if (this.container === container && this.element) return
-    if (this.container && this.container !== container) this.detach()
+    if (this.disposed || this.container === container) return
+    if (this.container) this.detach()
     this.container = container
     try {
       this.resizeObserver = new ResizeObserver(() => this.layoutEmulation())
@@ -351,38 +348,54 @@ class BrowserTab {
     if (this.disposed) return
     this.disposed = true
     this.releaseHeldPointer()
+    this.agentCommands.clear()
     this.detach()
+    this.contentRoot = undefined
+    this.openTabAction = undefined
+    this.closeAction = undefined
+    this.keyListeners.clear()
+    this.flowListeners.clear()
     for (const timer of this.toastTimers.values()) clearTimeout(timer)
     this.toastTimers.clear()
+    this.toasts.set([])
+    this.consoleLog.dispose()
     clearTimeout(this.turnTimer)
     this.hideCursor()
     clearTimeout(this.deviceTimer)
     this.typedSecrets = []
-    for (const waiter of [...this.waiters]) waiter.finish({ ok: false, code: 'TAB_CLOSED', description: 'the tab was closed' })
+    this.failNavigation('TAB_CLOSED', 'the tab was closed')
     const takeover = this.state.takeover
     if (takeover && takeover.resolve) takeover.resolve('closed')
-    if (this.pendingNav) this.pendingNav.resolve({ ok: false, code: 'TAB_CLOSED', description: 'the tab was closed' })
     this.unlinkPopups()
   }
 
+  /** A lifecycle failure invalidates even waiters for a navigation that never started. */
+  failNavigation(code, description) {
+    const result = { ok: false, code, description }
+    this.pendingNav?.resolve(result)
+    for (const waiter of this.waiters) waiter.finish(result)
+  }
+
   async ensureGuest() {
-    if (this.disposed || this.element || this.creating || !this.container) return
+    // One controller covers both the reservation and the mounted element.
+    // A detach can start a new reservation before the old acquire() resolves.
+    if (this.disposed || this.guestAbort || !this.container) return
     const bridge = desktopBridge()
     if (!bridge) {
-      this.store.patch({ loading: false, error: { code: undefined, description: t('desktopOnly') } })
+      const description = t('desktopOnly')
+      this.store.patch({ loading: false, error: { code: undefined, description } })
+      this.failNavigation('UNAVAILABLE', description)
       return
     }
-    this.creating = true
-    const abort = new AbortController()
-    this.guestAbort = abort
-    const signal = abort.signal
+    this.guestAbort = new AbortController()
+    const { signal } = this.guestAbort
     const container = this.container
     try {
       const key = await this.session.storageKey(this, signal)
       if (signal.aborted) return
       const reservation = await bridge.acquire(key)
       if (signal.aborted || this.container !== container) {
-        bridge.release(reservation.lease).catch(noop)
+        await bridge.release(reservation.lease)
         return
       }
       this.lease = reservation.lease
@@ -408,10 +421,10 @@ class BrowserTab {
       if (!signal.aborted) {
         console.error(LOG, 'browser guest creation failed', error)
         this.dropGuest()
-        this.store.patch({ loading: false, error: { code: undefined, description: errorMessage(error) } })
+        const description = errorMessage(error)
+        this.store.patch({ loading: false, error: { code: undefined, description } })
+        this.failNavigation('UNAVAILABLE', description)
       }
-    } finally {
-      this.creating = false
     }
   }
 
@@ -522,7 +535,7 @@ class BrowserTab {
       this.store.patch({ loading: false, crashed: true })
       if (this.state.url) this.pending = this.state.url
       this.dropGuest()
-      this.notify('fail', { code: 'CRASHED', description: 'the page process stopped' })
+      this.failNavigation('CRASHED', 'the page process stopped')
     }
     on('render-process-gone', gone)
     on('destroyed', gone)
@@ -575,18 +588,15 @@ class BrowserTab {
       this.firstDocument = false
       canGoBack = false
     }
-    const current = this.state
-    const next = { ...current, loading: current.error === undefined && (loading || Boolean(this.pending)), canGoBack, canGoForward }
+    const next = { loading: this.state.error === undefined && (loading || Boolean(this.pending)), canGoBack, canGoForward }
     if (committed && web) {
       next.url = url
       next.title = title || hostOf(url)
       next.started = true
       next.restore = undefined
     }
-    if (next.url !== current.url || next.title !== current.title || next.loading !== current.loading
-      || next.canGoBack !== current.canGoBack || next.canGoForward !== current.canGoForward || next.started !== current.started) {
-      this.store.set(next)
-      if (committed && web) this.session.persist(this.id, { url: next.url, title: next.title, at: Date.now(), profile: this.profile })
+    if (this.store.patch(next) && committed && web) {
+      this.session.persist(this.id, { url, title: next.title, at: Date.now(), profile: this.profile })
     }
   }
 
@@ -726,13 +736,11 @@ class BrowserTab {
   loadNow(url) {
     const element = this.element
     const nav = this.pendingNav
+    const current = () => this.element === element && this.pendingNav === nav
     Promise.resolve()
-      .then(() => element.loadURL(url))
-      .then(() => { if (nav) nav.resolve({ ok: true }) }, (error) => {
-        if (this.element !== element) {
-          if (nav) nav.resolve({ ok: false, code: 'TAB_CLOSED', description: 'the page was replaced' })
-          return
-        }
+      .then(() => current() && element.loadURL(url))
+      .then(() => { if (current()) nav?.resolve({ ok: true }) }, (error) => {
+        if (!current()) return
         const code = errnoOf(error)
         if (code === -3 || /ERR_ABORTED/.test(String(error && error.message))) {
           if (nav) nav.resolve({ ok: true, aborted: true })
@@ -811,6 +819,8 @@ class BrowserTab {
    * counts, so the late load of the page being replaced cannot end the wait.
    */
   waitFor(kind, timeoutMs, signal, options = {}) {
+    if (this.disposed) return Promise.resolve({ ok: false, code: 'TAB_CLOSED', description: 'the tab was closed' })
+    if (signal?.aborted) return Promise.reject(abortReason(signal))
     return new Promise((resolve, reject) => {
       const since = Number.isInteger(options.since) ? options.since : undefined
       const waiter = {
@@ -831,10 +841,7 @@ class BrowserTab {
         reject(abortReason(signal))
       }
       const timer = setTimeout(() => waiter.finish({ ok: true, timedOut: true }), Math.max(0, timeoutMs))
-      if (signal) {
-        if (signal.aborted) { reject(abortReason(signal)); return }
-        signal.addEventListener('abort', onAbort, { once: true })
-      }
+      signal?.addEventListener('abort', onAbort, { once: true })
       this.waiters.add(waiter)
     })
   }
@@ -871,21 +878,15 @@ class BrowserTab {
 
   /** A new tab of this chat for a page's window.open, with the sign-in of this tab; undefined when none opened. */
   async openPopupTab(url) {
-    const open = this.openTabAction
-    if (!open) {
-      this.toast(t('newTab.blocked'), { kind: 'error' })
-      return undefined
-    }
-    const token = randomId().slice(0, 16)
-    const appeared = this.session.waitOpen(token)
+    if (this.disposed) return
+    const signal = this.guestAbort?.signal
     try {
-      open(manager.kind, { params: { url, open: token, ...(this.profile ? { profile: this.profile } : {}) }, revealIfOpened: false })
+      return await this.session.openNewTab(url, signal, this.profile, this.openTabAction || null)
     } catch (error) {
-      this.session.resolveOpen(token, undefined)
+      if (signal?.aborted || this.disposed) return
       console.warn(LOG, 'cannot open the popup in a new tab', error)
       this.toast(t('newTab.blocked'), { kind: 'error' })
     }
-    return await appeared
   }
 
   /* ----- popups: a page and the tab it opened with window.open ----- */
@@ -946,7 +947,6 @@ class BrowserTab {
       return
     }
     if (link.opening) return
-    if (this.session.tabs.size >= Math.max(1, Number(settings().maxTabs) || 8)) return
     link.opening = true
     void this.openPopupTab(url).then((tab) => {
       link.opening = false
@@ -1050,9 +1050,17 @@ class BrowserTab {
     return await withTimeout(element.executeJavaScript(code, true), timeoutMs, 'PAGE_BUSY', `the page did not answer ${what} in time (it may be busy, frozen, or navigating)`)
   }
 
-  async ensureRuntime() {
+  /** A probe can outlive its command or webview. Never continue in a replacement guest. */
+  checkGuest(element, signal) {
+    if (signal?.aborted) throw abortReason(signal)
+    if (this.element !== element) throw fail('TAB_CLOSED', 'the browser view was replaced')
+  }
+
+  async ensureRuntime(signal) {
+    const element = this.element
     const probe = `(() => { try { const api = window.__dshBetterBrowser; return api && api.version === ${JSON.stringify(RUNTIME_VERSION)} ? 1 : 0 } catch (_) { return 0 } })()`
     const ok = await this.exec(probe, 5000, 'the runtime probe')
+    this.checkGuest(element, signal)
     if (ok === 1) return
     const options = {
       networkCapture: settings().networkCapture || 'off',
@@ -1066,10 +1074,12 @@ class BrowserTab {
     }
     const source = `(${guestRuntime.toString()})(${JSON.stringify(this.nonce)}, ${JSON.stringify(RUNTIME_VERSION)}, ${JSON.stringify(options)}, ${secretKit.toString()})`
     await this.exec(source, 10_000, 'the runtime installation')
+    this.checkGuest(element, signal)
   }
 
   /** Call a page runtime method; coded errors from the page are rethrown. */
   async call(method, args, options = {}) {
+    if (options.signal?.aborted) throw abortReason(options.signal)
     if (args && typeof args.ref === 'string' && FRAME_REF.test(args.ref)) {
       throw fail('FRAME_REF', `ref ${args.ref} is inside a frame of another site: browser_click, browser_hover and browser_type take it, other tools do not reach into that frame (use browser_mouse_click_xy at a point from a screenshot, or ask the user)`)
     }
@@ -1080,10 +1090,13 @@ class BrowserTab {
       try { url = this.element ? this.element.getURL() : '' } catch (_) { url = '' }
       if (!isWebUrl(url)) throw fail('NO_PAGE', 'the tab has no web page loaded; open one with browser_navigate')
     }
+    const element = this.element
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      await this.ensureRuntime()
+      await this.ensureRuntime(options.signal)
+      this.checkGuest(element, options.signal)
       const code = `(() => { const api = window.__dshBetterBrowser; if (!api) return { __error: { code: 'RUNTIME_MISSING', message: 'the page runtime is missing' } }; return api.call(${JSON.stringify(method)}, ${JSON.stringify(args || {})}) })()`
       const result = await this.exec(code, options.timeoutMs || 15_000, method)
+      this.checkGuest(element, options.signal)
       if (result && result.__error) {
         if (result.__error.code === 'RUNTIME_MISSING' && attempt === 0) continue
         throw fail(result.__error.code || 'PAGE_ERROR', result.__error.message || `${method} failed in the page`)
@@ -2458,28 +2471,15 @@ class BrowserTab {
     }
   }
 
+  get console() { return this.consoleLog.entries }
+
   addConsole(level, message, source, line) {
+    if (this.disposed) return
     this.session.traceEvent('console', this, { level, text: clip(message, 2000), source: clip(source, 500), line })
-    const last = this.console[this.console.length - 1]
-    if (last && last.text === message && last.level === level && last.source === source && last.line === line) {
-      last.count += 1
-      last.at = Date.now()
-    } else {
-      this.console.push({ level, text: clip(message, 10_000), source, line, at: Date.now(), count: 1 })
-      if (this.console.length > CONSOLE_LIMIT) this.console.splice(0, this.console.length - CONSOLE_LIMIT)
-    }
-    const state = this.state
-    this.store.patch({
-      consoleCount: state.consoleCount + 1,
-      consoleErrors: state.consoleErrors + (level === 'error' ? 1 : 0),
-      consoleRevision: state.consoleRevision + 1,
-    })
+    this.consoleLog.append(level, message, source, line)
   }
 
-  clearConsole() {
-    this.console = []
-    this.store.patch({ consoleCount: 0, consoleErrors: 0, consoleRevision: this.state.consoleRevision + 1 })
-  }
+  clearConsole() { this.consoleLog.clear() }
 
   onDialog(entry) {
     const type = ['alert', 'confirm', 'prompt'].includes(entry.type) ? entry.type : 'dialog'
@@ -2548,12 +2548,18 @@ class BrowserTab {
     this.toastSeq += 1
     const id = this.toastSeq
     const item = { id, text: clip(text, 400), kind: options.kind || 'info', action: options.action }
-    this.toasts.set(list => [...list.slice(-3), item])
+    const list = this.toasts.get()
+    if (list.length === 4) {
+      clearTimeout(this.toastTimers.get(list[0].id))
+      this.toastTimers.delete(list[0].id)
+    }
     this.toastTimers.set(id, setTimeout(() => this.dismissToast(id), options.ttl || 4500))
+    this.toasts.set([...list.slice(-3), item])
     return id
   }
 
   dismissToast(id) {
+    if (!this.toastTimers.has(id)) return
     clearTimeout(this.toastTimers.get(id))
     this.toastTimers.delete(id)
     this.toasts.set(list => list.filter(item => item.id !== id))

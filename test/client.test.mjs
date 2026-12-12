@@ -366,6 +366,33 @@ test('outside DSH Desktop the plugin only offers its settings page', () => {
   for (const slot of registered.slots) assert.equal(slot.component, api.SettingsSlot)
 })
 
+test('the same DSH context can be reactivated after cleanup without doubling its resources', () => {
+  for (const desktop of [true, false]) {
+    const { api, env } = loadClient({ desktop })
+    const { ctx, registered } = fakeContext()
+    const cleanups = []
+    ctx.effect = fn => {
+      const dispose = fn()
+      if (typeof dispose === 'function') cleanups.push(dispose)
+    }
+    for (let activation = 1; activation <= 2; activation++) {
+      api.plugin.apply(ctx)
+      api.plugin.apply(ctx)
+      assert.equal(api.manager.ctx, ctx)
+      assert.equal(registered.tabs.length, desktop ? activation : 0)
+      assert.equal(registered.slots.length, (desktop ? 5 : 2) * activation)
+      assert.equal(env.document.adoptedStyleSheets.length, 1)
+      const tab = api.manager.session('s1').ensureTab('dock')
+      for (const cleanup of cleanups.splice(0).reverse()) cleanup()
+      assert.equal(tab.disposed, true)
+      assert.equal(api.manager.ctx, undefined)
+      assert.equal(api.manager.sessions.size, 0)
+      assert.equal(env.document.adoptedStyleSheets.length, 0)
+      assert.equal(api.transport.stopped, true)
+    }
+  }
+})
+
 /* ---------------- tab lifecycle ---------------- */
 
 async function openTab(client, url, { page = {}, presented = false, mountedSession = 's1' } = {}) {

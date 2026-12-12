@@ -45,12 +45,12 @@
     try { f.styleEl = cloneHoverRules() } catch (_) { /* no rules */ }
     const point = options && options.x !== undefined ? { x: Number(options.x), y: Number(options.y) } : state.lastPointer
     if (point) markHoverChain(point.x, point.y, f)
-    const stop = (event) => { event.stopImmediatePropagation() }
+    const stop = (event) => { if (!ownHosts.has(event.target)) event.stopImmediatePropagation() }
     for (const type of ['mouseout', 'mouseleave', 'pointerout', 'pointerleave', 'focusout']) {
       document.addEventListener(type, stop, true)
       f.handlers.push([type, stop])
     }
-    const keyStop = (event) => { if (event.key === 'Escape') event.stopImmediatePropagation() }
+    const keyStop = (event) => { if (event.key === 'Escape') stop(event) }
     document.addEventListener('keydown', keyStop, true)
     f.handlers.push(['keydown', keyStop])
     return freezeGet()
@@ -146,31 +146,33 @@
       push(step)
     }
     f.flush = flushInput
+    // Interactions with the design overlay are not actions on the recorded site.
+    const fromPage = event => event.isTrusted && !ownHosts.has(event.target)
     const onClick = (event) => {
-      if (!event.isTrusted) return
+      if (!fromPage(event)) return
       // the click Enter makes on a form's default button (or on a focused button): the key step repeats it
       if (event.detail === 0 && Date.now() - (f.enterAt || 0) < 500) return
       const el = flowTarget(event)
       add({ type: 'click', ...describeEl(el), x: Math.round(event.clientX), y: Math.round(event.clientY) })
     }
     const onInput = (event) => {
-      if (!event.isTrusted) return
+      if (!fromPage(event)) return
       const el = flowTarget(event)
       if (!flowTextual(el)) return
       if (f.pending && f.pending !== el) flushInput()
       f.pending = el
     }
     const onChange = (event) => {
-      if (!event.isTrusted) return
+      if (!fromPage(event)) return
       const el = flowTarget(event)
       if (!el) return
       if (f.pending === el) { flushInput(); return }
       if (flowTextual(el) && f.values.get(el) === flowMask(el)) return
       add(inputStep(el))
     }
-    const onSubmit = (event) => { if (!event.isTrusted) return; const el = flowTarget(event); add({ type: 'submit', ...describeEl(el) }) }
+    const onSubmit = (event) => { if (fromPage(event)) add({ type: 'submit', ...describeEl(flowTarget(event)) }) }
     const onKey = (event) => {
-      if (!event.isTrusted) return
+      if (!fromPage(event)) return
       if (!['Enter', 'Escape', 'Tab'].includes(event.key) && !event.ctrlKey && !event.metaKey) return
       if (event.key === 'Enter') f.enterAt = Date.now()
       const el = deepActiveElement()
@@ -193,7 +195,11 @@
     const f = state.flow
     if (!f) return { active: false, steps: [], count: 0 }
     if (f.active && f.flush && options && options.flush === true) f.flush()
-    return { active: f.active, doc: f.doc, startUrl: f.startUrl, url: location.href, durationMs: Date.now() - f.startAt, steps: f.steps.map(step => ({ ...step })), count: f.steps.length }
+    // Steps are append-only and seq is their index. A cursor from another document covers nothing here.
+    const count = f.steps.length
+    const from = options && options.doc === f.doc ? options.from : undefined
+    const steps = Number.isSafeInteger(from) && from > 0 && from <= count ? f.steps.slice(from) : f.steps
+    return { active: f.active, doc: f.doc, startUrl: f.startUrl, url: location.href, durationMs: Date.now() - f.startAt, steps: steps.map(step => ({ ...step })), count }
   }
 
   function recordStop() {

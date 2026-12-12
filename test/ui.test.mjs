@@ -190,7 +190,7 @@ async function checkDesign(page, lang) {
   }
   await page.mouse.up()
   await page.waitForFunction(() => document.querySelector('.dbb-dcount').textContent.includes('1'))
-  if (exportImages) await page.screenshot({ path: local(`../docs/design.${lang}.png`) })
+  await checkNote(page, lang, button)
   await page.setViewport({ ...desktop, width: 300 })
   assert.ok(await page.$eval('.dbb-designbar', el => el.scrollWidth <= el.clientWidth))
   await page.click('[data-design-tool="edit"]')
@@ -198,6 +198,74 @@ async function checkDesign(page, lang) {
   await frame.click('section p', { clickCount: 2 })
   await page.waitForSelector('.dbb-dcolor')
   await checkSharedTools(page, lang)
+}
+
+/** Exercise the visible editor through its accessible controls, including the closed shadow root. */
+async function checkNote(page, lang, button) {
+  const ru = lang === 'ru'
+  const caption = ru ? 'Текст кнопки: «На карту»' : 'Button label: “View map”'
+  const prompt = ru ? 'Напишите заметку…' : 'Write a note…'
+  const note = '[data-design-tool="note"]'
+  await page.click(note)
+  await page.waitForSelector(`${note}[aria-pressed="true"]`)
+  const x = Math.round(button.x + button.width + 47)
+  const y = Math.round(button.y + button.height / 2)
+  await page.mouse.click(x, y)
+  const cdp = await page.createCDPSession()
+  const { frameTree } = await cdp.send('Page.getFrameTree')
+  const frameId = frameTree.childFrames[0].frame.id
+  const bounds = async (role, name) => {
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree', { frameId })
+    const node = nodes.find(n => n.role?.value === role && n.name?.value === name)
+    assert.ok(node, `${lang}: ${role} ${name}`)
+    const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: node.backendDOMNodeId })
+    const [left, top, , , right, bottom] = model.border
+    return { left, top, right, bottom }
+  }
+  const input = await bounds('textbox', prompt)
+  const done = await bounds('button', ru ? 'Готово' : 'Done')
+  assert.ok(input.left > x && input.left < x + 40 && input.top <= y && done.bottom >= y,
+    `${lang} editor placement: ${JSON.stringify({ x, y, input, done })}`)
+  await page.keyboard.type(caption)
+  if (exportImages) await page.screenshot({ path: local(`./.fixtures/note.${lang}.png`) })
+  await page.keyboard.press('Enter')
+  const label = await bounds('button', caption)
+  assert.ok(label.left > x && label.left < x + 30 && label.top <= y && label.bottom >= y,
+    `${lang} caption placement: ${JSON.stringify({ x, y, label })}`)
+  const annotations = () => page.evaluate(async () => (await window.demoTab.call('designGet')).annotations)
+  assert.equal((await annotations())[1].text, caption)
+  await page.waitForFunction(() => document.querySelector('.dbb-dcount').textContent.includes('2'))
+  if (exportImages) await page.screenshot({ path: local(`../docs/design.${lang}.png`) })
+  await page.mouse.click(label.left + 10, label.top + 10)
+  await bounds('textbox', prompt)
+  await page.keyboard.type('!')
+  await page.keyboard.press('Escape')
+  assert.equal((await annotations())[1].text, caption)
+  await page.click(`.dbb-designbar button[aria-label="${ru ? 'Отменить' : 'Undo'}"]`)
+  await page.waitForFunction(() => document.querySelector('.dbb-dcount').textContent.includes('1'))
+  assert.equal((await annotations()).length, 1)
+
+  // When the toolbars wrap, the card must leave the toolbar, pin and actions accessible.
+  await page.evaluate(() => window.demoTab.store.patch({ findOpen: true }))
+  await page.waitForSelector('.dbb-find')
+  for (const width of [300, 395, 540, 920]) {
+    await page.setViewport({ ...desktop, width, height: 345 })
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const tools = await page.$eval('.dbb-find', el => el.getBoundingClientRect().bottom)
+    const center = Math.round((tools + page.viewport().height) / 2)
+    await page.mouse.click(width / 2, center)
+    const field = await bounds('textbox', prompt)
+    const action = await bounds('button', ru ? 'Готово' : 'Done')
+    const pin = await bounds('button', (ru ? 'Изменить заметку' : 'Edit note') + ' 1')
+    const detail = `${lang} ${width}: ${JSON.stringify({ field, action, pin, tools })}`
+    assert.ok(field.top >= tools && field.left >= 0 && action.right <= width && action.bottom <= page.viewport().height, detail)
+    assert.ok(pin.right <= field.left - 6 || pin.left >= field.right + 6 ||
+      pin.bottom <= field.top - 6 || pin.top >= action.bottom + 6, detail)
+    await page.keyboard.press('Escape')
+    assert.equal((await annotations()).length, 1)
+  }
+  await page.evaluate(() => window.demoTab.store.patch({ findOpen: false }))
+  await cdp.detach()
 }
 
 async function checkSharedTools(page, lang) {
@@ -271,6 +339,89 @@ async function checkLayout(page) {
   assert.equal(result.overflow, 0)
 }
 
+async function checkMenuKeys(page, lang) {
+  const focused = async (selector, ...keys) => {
+    for (const key of keys) await page.keyboard.press(key)
+    const visible = await page.evaluate(selector => {
+      const button = document.activeElement
+      if (!button.matches(selector) || button.disabled) return false
+      const menu = button.closest('.dbb-menu')
+      if (!menu) return true
+      const bounds = menu.getBoundingClientRect()
+      const rect = button.getBoundingClientRect()
+      return rect.top >= bounds.top && rect.bottom <= bounds.bottom && rect.left >= bounds.left && rect.right <= bounds.right
+    }, selector)
+    assert.ok(visible, `${lang} ${keys.join(' ')}: expected visible keyboard focus on ${selector}`)
+  }
+
+  await focused('[data-panel="main"] > button:first-child')
+  await page.click('[data-next="devices"]')
+  await page.waitForSelector('[data-panel="devices"]')
+  await focused('[data-next="devices"]', 'ArrowLeft')
+  assert.ok(await page.$eval('.dbb-menu', menu =>
+    [...menu.querySelectorAll('button')].every(el => el.matches('[role="menuitem"]') && el.tabIndex === -1) &&
+    [...menu.querySelectorAll('[data-next]')].every(el => el.matches('[aria-haspopup="menu"][aria-expanded="false"]'))))
+
+  // Skip the disabled reset at 100%, then keep focus when it disables itself.
+  await focused('[data-tool="zoomIn"] button', 'ArrowUp')
+  await focused('[data-tool="zoomOut"] button', 'ArrowUp')
+  await focused('.dbb-zoom', 'ArrowDown', 'Enter', 'ArrowUp')
+  await focused('.dbb-menu-row button:enabled', 'Enter')
+  assert.equal(await page.evaluate(() => window.demoTab.state.zoom), 1)
+
+  await focused('[data-panel="main"] > button:last-child', 'Home', 'ArrowUp')
+  await focused('[data-panel="main"] > button:first-child', 'ArrowDown')
+  await focused('[data-next="data"]', 'End', 'ArrowUp')
+  await page.keyboard.down('Control')
+  await focused('[data-next="data"]', 'ArrowRight')
+  await page.keyboard.up('Control')
+
+  const cancelClear = '[data-panel="clear"] .dbb-menu-item:not(.dbb-danger)'
+  const cancelReset = '[data-panel="reset"] .dbb-menu-item:not(.dbb-danger)'
+  await focused('[data-next="clear"]', 'ArrowRight')
+  await focused(cancelClear, 'ArrowRight')
+  await focused(cancelClear, 'ArrowRight') // A leaf is never a shortcut to an action.
+  await focused('[data-next="clear"]', 'Space')
+  await focused('[data-next="reset"]', 'ArrowDown')
+  await page.keyboard.down('Enter')
+  await focused(cancelReset)
+  await page.keyboard.down('Enter') // Auto-repeat must not activate Cancel.
+  await page.keyboard.up('Enter')
+  await focused(cancelReset)
+  assert.ok(await page.$eval('.dbb-danger', button =>
+    document.getElementById(button.getAttribute('aria-describedby'))?.matches('.dbb-menu-note')))
+  await focused('[data-next="reset"]', 'Escape')
+  await focused(cancelReset, 'ArrowRight')
+  await focused('[data-next="reset"]', 'ArrowLeft')
+  await focused('[data-next="data"]', 'Escape')
+
+  // A previously enabled opener can become unavailable while its panel is open.
+  await focused(cancelClear, 'ArrowRight', 'ArrowRight')
+  await page.evaluate(() => window.demoTab.store.patch({ started: false }))
+  await page.waitForSelector('[data-panel="clear"] .dbb-danger:disabled')
+  await focused('[data-next="reset"]', 'Escape')
+  await focused('.dbb-menu-back[aria-label]', 'ArrowUp')
+  await focused('[data-next="data"]', 'Enter')
+  await page.evaluate(() => window.demoTab.store.patch({ started: true }))
+  await focused('[data-tool="more"] button[aria-expanded="false"]', 'Escape')
+  assert.equal(await page.$('.dbb-menu'), null)
+
+  // Tab leaves the entire menu in the toolbar trigger's natural tab order.
+  await page.keyboard.press('Enter')
+  await page.click('[data-next="data"]')
+  await page.click('[data-next="reset"]')
+  await focused(cancelReset)
+  await focused('section button', 'Tab')
+  assert.equal(await page.$('.dbb-menu'), null)
+  for (const [modifier, key] of [['Shift', 'Tab'], ['Control', 'l']]) {
+    await page.click('[data-tool="more"] button')
+    await page.keyboard.down(modifier)
+    await focused('.dbb-address', key)
+    await page.keyboard.up(modifier)
+    assert.equal(await page.$('.dbb-menu'), null)
+  }
+}
+
 test('browser chrome: both locales, dock sizes, focus, menus and handoff', { timeout: 40000 }, async t => {
   if (!puppeteer || !executablePath) {
     if (exportImages) throw Error('Preview requires puppeteer-core and Chrome (DBB_CHROME, DBB_PUPPETEER)')
@@ -287,7 +438,14 @@ test('browser chrome: both locales, dock sizes, focus, menus and handoff', { tim
       await mount(page, lang === 'ru')
       await checkLayout(page)
       await checkGuard(page, true)
-      if (exportImages) await page.screenshot({ path: local(`../docs/browser.${lang}.png`) })
+      if (exportImages) {
+        // Capture the settled frame, not a partially painted status badge.
+        await page.evaluate(async () => {
+          await document.fonts.ready
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        })
+        await page.screenshot({ path: local(`../docs/browser.${lang}.png`) })
+      }
       await page.evaluate(() => document.body.classList.add('dark'))
       for (const width of [320, 420, 551, 815]) {
         await page.setViewport({ ...desktop, width })
@@ -310,19 +468,7 @@ test('browser chrome: both locales, dock sizes, focus, menus and handoff', { tim
       await page.setViewport({ ...desktop, width: 300, height: 315 })
       const menu = await page.$eval('.dbb-menu', el => el.getBoundingClientRect().toJSON())
       assert.ok(menu.right <= 300 && menu.left >= 0 && menu.bottom <= 315)
-      await page.click('[data-next="devices"]')
-      await page.waitForSelector('[data-panel="devices"]')
-      await page.keyboard.press('ArrowLeft')
-      await page.waitForSelector('[data-panel="main"]')
-      await page.click('[data-next="data"]')
-      await page.click('[data-next="reset"]')
-      await page.waitForSelector('[data-panel="reset"] .dbb-danger')
-      await page.keyboard.press('Escape')
-      await page.waitForSelector('[data-panel="data"]')
-      await page.keyboard.press('Escape')
-      await page.keyboard.press('Escape')
-      assert.equal(await page.$('.dbb-menu'), null)
-      assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-haspopup')), 'menu')
+      await checkMenuKeys(page, lang)
       await page.click('[aria-haspopup="menu"]')
       await page.waitForSelector('.dbb-menu')
       await page.evaluate(() => {

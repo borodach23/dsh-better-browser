@@ -40,7 +40,6 @@ const DEFAULT_SETTINGS = Object.freeze({
 const transport = {
   clientId: randomId(),
   epoch: 0,
-  hostInstance: undefined,
   turnEvents: false,
   /** Whether a host has given its settings since the window started; until then the proxy of the tabs is unknown. */
   settingsKnown: false,
@@ -49,11 +48,7 @@ const transport = {
   connected: createStore(false),
   running: new Map(),
   queues: new Map(),
-  pollController: null,
-  nudging: false,
-  nudgeAgain: false,
-  warned: false,
-  cleanup: [],
+  connection: null,
 }
 
 function settings() {
@@ -66,8 +61,8 @@ function applySettings(next) {
   const merged = { ...current }
   let changed = false
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
-    if (next[key] === undefined) continue
-    if (JSON.stringify(next[key]) !== JSON.stringify(current[key])) {
+    if (next[key] === undefined || Object.is(next[key], current[key])) continue
+    if (typeof next[key] !== 'object' || JSON.stringify(next[key]) !== JSON.stringify(current[key])) {
       merged[key] = next[key]
       changed = true
     }
@@ -132,12 +127,12 @@ function presence() {
 }
 
 function handleMessage(message, epoch) {
-  if (!message || typeof message !== 'object') return
-  if (message.settings) applySettings(message.settings)
+  if (!message || typeof message !== 'object' || (transport.connection && transport.epoch !== epoch)) return
   if (message.kind === 'reset') {
-    if (transport.epoch === epoch) transport.epoch = 0
+    if (transport.epoch === epoch) disconnect()
     return
   }
+  if (message.settings) applySettings(message.settings)
   if (message.kind === 'control') {
     for (const control of Array.isArray(message.controls) ? message.controls : []) {
       if (control && control.type === 'cancel') {
@@ -153,92 +148,118 @@ function handleMessage(message, epoch) {
   if (message.kind === 'command' && message.command && typeof message.command.id === 'string') dispatchCommand(message.command, epoch)
 }
 
-async function transportLoop() {
+/** An epoch can repeat after a host restart. The connection object identifies
+ * the lifetime of a single hello, including both polls and result delivery. */
+function disconnect() {
+  const connection = transport.connection
+  transport.connection = null
+  transport.epoch = 0
+  transport.connected.set(false)
+  if (!connection) return
+  clearTimeout(connection.timer)
+  const error = fail('UNAVAILABLE', 'the browser connection was closed')
+  connection.controller.abort(error)
+  for (const controller of transport.running.values()) controller.abort(error)
+  transport.running.clear()
+  transport.queues.clear()
+  manager.endAgentTurns()
+}
+
+async function pollHost(connection, waitMs) {
+  const message = await apiFetch('/poll', {
+    body: { clientId: transport.clientId, epoch: connection.epoch, waitMs, ...presence() },
+    signal: connection.controller.signal,
+    timeoutMs: waitMs ? waitMs + 20_000 : 10_000,
+  })
+  if (transport.connection !== connection) return
+  if (!['command', 'control', 'idle', 'reset'].includes(message?.kind)) throw fail('BAD_RESPONSE', 'invalid browser poll response')
+  handleMessage(message, connection.epoch)
+}
+
+async function transportLoop(signal) {
   let backoff = 1000
-  while (!transport.stopped) {
+  let warned = false
+  while (!signal.aborted && !transport.stopped) {
+    let connection = transport.connection
     try {
-      if (transport.epoch === 0) {
+      if (!connection) {
         const hello = await apiFetch('/hello', {
           body: { clientId: transport.clientId, version: CLIENT_VERSION, protocol: PROTOCOL_VERSION, ...presence() },
+          signal,
           timeoutMs: 15_000,
         })
+        if (signal.aborted || transport.stopped) return
+        const epoch = Number(hello?.epoch)
+        if (!Number.isSafeInteger(epoch) || epoch <= 0) throw fail('BAD_RESPONSE', 'invalid browser hello response')
         if (hello.protocol !== PROTOCOL_VERSION) console.warn(LOG, `host protocol ${hello.protocol} differs from client protocol ${PROTOCOL_VERSION}; update both halves of the plugin`)
-        transport.epoch = Number(hello.epoch) || 0
-        const instance = typeof hello.instance === 'string' ? hello.instance : undefined
-        if (transport.hostInstance !== undefined && instance !== transport.hostInstance) manager.endAgentTurns()
-        transport.hostInstance = instance
+        connection = { epoch, controller: new AbortController(), nudging: false, nudgeAgain: false }
+        transport.connection = connection
+        transport.epoch = epoch
         transport.turnEvents = hello.turnEvents === true
         applySettings(hello.settings)
         transport.settingsKnown = true
         rememberProxyMode(proxyModeOf(settings()))
         manager.syncProxy()
         transport.connected.set(true)
-        transport.warned = false
       }
-      const epoch = transport.epoch
-      const controller = new AbortController()
-      transport.pollController = controller
-      const message = await apiFetch('/poll', {
-        body: { clientId: transport.clientId, epoch, waitMs: settings().pollWaitMs, ...presence() },
-        signal: controller.signal,
-        timeoutMs: settings().pollWaitMs + 20_000,
-      })
-      transport.pollController = null
+      await pollHost(connection, settings().pollWaitMs)
+      if (transport.connection !== connection) continue
       backoff = 1000
+      warned = false
       transport.connected.set(true)
-      handleMessage(message, epoch)
     } catch (error) {
-      transport.pollController = null
-      if (transport.stopped) break
+      if (signal.aborted || transport.stopped) return
+      if (transport.connection !== connection) continue
       transport.connected.set(false)
-      if (error && (error.code === 'UNKNOWN_CLIENT' || error.code === 'BAD_REQUEST')) transport.epoch = 0
-      if (!transport.warned) {
-        transport.warned = true
+      if (backoff >= 4000 || ['UNKNOWN_CLIENT', 'BAD_REQUEST'].includes(error?.code)) disconnect()
+      if (!warned) {
+        warned = true
         console.info(LOG, `host bridge unavailable (${errorMessage(error)}); retrying in the background`)
       }
-      await sleep(backoff).catch(noop)
+      await sleep(backoff, signal).catch(noop)
       backoff = Math.min(backoff * 2, 15_000)
-      if (backoff >= 8000) transport.epoch = 0
     }
   }
 }
 
 /** Push fresh presence without disturbing the long poll in flight: one zero-wait poll. */
-function nudgeTransport() {
-  if (transport.stopped || transport.epoch === 0) return
-  if (transport.nudging) {
-    transport.nudgeAgain = true
+async function nudgeTransport() {
+  const connection = transport.connection
+  if (transport.stopped || !connection || connection.timer) return
+  if (connection.nudging) {
+    connection.nudgeAgain = true
     return
   }
-  transport.nudging = true
-  const epoch = transport.epoch
-  apiFetch('/poll', { body: { clientId: transport.clientId, epoch, waitMs: 0, ...presence() }, timeoutMs: 10_000 })
-    .then(message => handleMessage(message, epoch))
-    .catch(noop)
-    .finally(() => {
-      transport.nudging = false
-      if (transport.nudgeAgain) {
-        transport.nudgeAgain = false
-        setTimeout(nudgeTransport, 50)
-      }
-    })
+  connection.nudging = true
+  await pollHost(connection, 0).catch(noop)
+  connection.nudging = false
+  if (connection.nudgeAgain && transport.connection === connection) {
+    connection.nudgeAgain = false
+    connection.timer = setTimeout(() => {
+      connection.timer = undefined
+      void nudgeTransport()
+    }, 50)
+  }
 }
 
 function dispatchCommand(command, epoch) {
   if (transport.running.has(command.id)) return
   const controller = new AbortController()
+  const connectionSignal = transport.connection?.controller.signal
   transport.running.set(command.id, controller)
   const deadline = Number(command.timeoutMs) > 0 ? Number(command.timeoutMs) + 2000 : 0
   const timer = deadline ? setTimeout(() => controller.abort(fail('TIMEOUT', `${command.op} took too long`)), deadline) : undefined
+  controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
   const key = typeof command.sessionId === 'string' && command.sessionId !== '' ? command.sessionId : '_'
   const previous = transport.queues.get(key) || Promise.resolve()
   const work = previous.catch(noop).then(() => {
     if (controller.signal.aborted) throw abortReason(controller.signal)
     return runCommand(command, controller.signal)
   })
+  const respond = payload => postResult(command.id, epoch, payload, connectionSignal)
   const reply = untilAborted(work, controller.signal).then(
-    value => postResult(command.id, epoch, { ok: true, value: value === undefined ? {} : value }),
-    error => postResult(command.id, epoch, {
+    value => respond({ ok: true, value: value === undefined ? {} : value }),
+    error => respond({
       ok: false,
       error: {
         code: controller.signal.aborted && errorCode(error) === 'CLIENT_ERROR' ? 'CANCELLED' : errorCode(error),
@@ -249,7 +270,7 @@ function dispatchCommand(command, epoch) {
   )
   const task = Promise.allSettled([work, reply]).finally(() => {
     clearTimeout(timer)
-    transport.running.delete(command.id)
+    if (transport.running.get(command.id) === controller) transport.running.delete(command.id)
     if (transport.queues.get(key) === task) transport.queues.delete(key)
   })
   transport.queues.set(key, task)
@@ -258,27 +279,27 @@ function dispatchCommand(command, epoch) {
 /** The abort reason as soon as the signal fires; the next command of the chat still waits for the work. */
 function untilAborted(promise, signal) {
   let onAbort = noop
-    const aborted = new Promise((_, reject) => {
-      onAbort = () => reject(abortReason(signal))
-      if (signal.aborted) onAbort()
-      else signal.addEventListener('abort', onAbort, { once: true })
-    })
-    return Promise.race([promise, aborted]).finally(() => signal.removeEventListener('abort', onAbort))
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => reject(abortReason(signal))
+    if (signal.aborted) onAbort()
+    else signal.addEventListener('abort', onAbort, { once: true })
+  })
+  return Promise.race([promise, aborted]).finally(() => signal.removeEventListener('abort', onAbort))
 }
 
-async function postResult(id, epoch, payload) {
+async function postResult(id, epoch, payload, signal) {
   let body = payload
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 3 && !signal?.aborted; attempt += 1) {
     try {
-      await apiFetch('/result', { body: { clientId: transport.clientId, epoch, id, ...body }, timeoutMs: 60_000 })
+      await apiFetch('/result', { body: { clientId: transport.clientId, epoch, id, ...body }, signal, timeoutMs: 60_000 })
       return
     } catch (error) {
       if (error && error.code === 'TOO_LARGE' && body.ok) {
         body = { ok: false, error: { code: 'RESULT_TOO_LARGE', message: 'the result was too large to deliver; narrow the request (smaller region, maxChars, or no fullPage)' } }
         continue
       }
-      if (transport.stopped) return
-      await sleep(400 * (attempt + 1)).catch(noop)
+      if (transport.stopped || attempt === 2) return
+      await sleep(400 * (attempt + 1), signal).catch(noop)
     }
   }
 }
@@ -326,30 +347,26 @@ async function postDownloadPiece(token, offset, bytes, signal) {
 }
 
 function startTransport(ctx) {
-  if (!transport.stopped) return () => {}
+  if (!transport.stopped) return noop
+  const lifetime = new AbortController()
   transport.stopped = false
   transport.epoch = 0
-  const onVisibility = () => nudgeTransport()
-  document.addEventListener('visibilitychange', onVisibility)
-  window.addEventListener('focus', onVisibility)
-  window.addEventListener('blur', onVisibility)
-  transport.cleanup.push(() => {
-    document.removeEventListener('visibilitychange', onVisibility)
-    window.removeEventListener('focus', onVisibility)
-    window.removeEventListener('blur', onVisibility)
-  })
+  const { signal } = lifetime
+  document.addEventListener('visibilitychange', nudgeTransport, { signal })
+  window.addEventListener('focus', nudgeTransport, { signal })
+  window.addEventListener('blur', nudgeTransport, { signal })
+  let unsubscribe
   try {
     const mounted = ctx.sidebarRight && ctx.sidebarRight.mounted
-    if (mounted && typeof mounted.subscribe === 'function') transport.cleanup.push(mounted.subscribe(() => nudgeTransport()))
+    unsubscribe = mounted?.subscribe?.(nudgeTransport)
   } catch (_) { /* presence still travels with every poll */ }
-  void transportLoop()
+  void transportLoop(signal)
   return () => {
+    if (signal.aborted) return
     transport.stopped = true
-    if (transport.pollController) transport.pollController.abort()
-    for (const controller of transport.running.values()) controller.abort(fail('UNAVAILABLE', 'the browser plugin is unloading'))
-    for (const dispose of transport.cleanup.splice(0)) {
-      try { if (typeof dispose === 'function') dispose() } catch (_) { /* ignore */ }
-    }
-    transport.connected.set(false)
+    lifetime.abort()
+    disconnect()
+    transport.settingsKnown = false
+    try { unsubscribe?.() } catch (_) { /* sidebar already gone */ }
   }
 }

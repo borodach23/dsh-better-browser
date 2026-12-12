@@ -3,6 +3,7 @@
 class SessionBrowser {
   constructor(id) {
     this.id = id
+    this.disposed = false
     this.tabs = new Map()
     this.handleSeq = 0
     this.generation = 1
@@ -17,6 +18,7 @@ class SessionBrowser {
     /** The agent's trace while browser_trace records; the finished video waits in traceVideo for the host. */
     this.trace = undefined
     this.traceVideo = undefined
+    this.finishingVideo = undefined
   }
 
   startTrace(options) {
@@ -54,7 +56,15 @@ class SessionBrowser {
     for (const tab of this.tabs.values()) tab.syncTrace()
     let video
     if (trace.video) {
-      const recorded = await trace.video.stop()
+      this.finishingVideo = trace.video
+      let recorded
+      try {
+        recorded = await trace.video.stop()
+        // A new recording or session disposal invalidates the unflushed file.
+        if (this.finishingVideo !== trace.video) return undefined
+      } finally {
+        if (this.finishingVideo === trace.video) this.finishingVideo = undefined
+      }
       if (recorded.blob && recorded.blob.size > 0) {
         this.traceVideo = { id: randomId(), blob: recorded.blob }
         video = { id: this.traceVideo.id, size: recorded.blob.size, mime: recorded.blob.type || 'video/webm', frames: recorded.frames, ...(recorded.truncated ? { truncated: true } : {}) }
@@ -74,7 +84,9 @@ class SessionBrowser {
   }
 
   discardTrace() {
-    if (this.trace && this.trace.video) this.trace.video.cancel()
+    this.trace?.video?.cancel()
+    this.finishingVideo?.cancel()
+    this.finishingVideo = undefined
     this.trace = undefined
     this.traceVideo = undefined
   }
@@ -182,54 +194,56 @@ class SessionBrowser {
     return undefined
   }
 
-  async openNewTab(url, signal, profile) {
-    if (this.tabs.size >= Math.max(1, Number(settings().maxTabs) || 8)) {
-      throw fail('TOO_MANY_TABS', `this chat already has ${this.tabs.size} browser tabs (maxTabs); close one with browser_tabs`)
+  /** Reserve a slot before asking the dock: it may mount asynchronously, or
+   * synchronously call resolveOpen from inside the opening action. */
+  async openNewTab(url, signal, profile, open = this.openAction()) {
+    if (signal?.aborted) throw abortReason(signal)
+    if (this.disposed) throw fail('UNAVAILABLE', 'the browser session was closed')
+    const occupied = this.tabs.size + this.openWaiters.size
+    if (occupied >= Math.max(1, Number(settings().maxTabs) || 8)) {
+      throw fail('TOO_MANY_TABS', `this chat already has ${occupied} browser tabs open or opening (maxTabs); close one with browser_tabs`)
     }
-    const open = this.openAction()
     if (!open) throw fail('SESSION_NOT_VISIBLE', 'new browser tabs can be opened only while this chat is on screen in DSH Desktop; switch to the chat and retry')
     const token = randomId().slice(0, 16)
-    let timer
-    let onAbort = noop
-    const settle = () => {
-      clearTimeout(timer)
-      this.openWaiters.delete(token)
-      if (signal) signal.removeEventListener('abort', onAbort)
-    }
-    const appeared = new Promise((resolve, reject) => {
-      timer = setTimeout(() => {
-        settle()
-        reject(fail('SESSION_NOT_VISIBLE', 'the new tab did not appear; keep this chat on screen with the right sidebar available and retry'))
-      }, 8000)
-      this.openWaiters.set(token, { resolve: (tab) => { settle(); resolve(tab) } })
-      onAbort = () => { settle(); reject(abortReason(signal)) }
-      if (signal) signal.addEventListener('abort', onAbort, { once: true })
-    })
+    const appeared = this.waitOpen(token, signal)
+    const refused = error => this.openWaiters.get(token)?.(undefined, fail('SESSION_NOT_VISIBLE', `the sidebar refused to open a tab: ${errorMessage(error)}`))
     try {
-      open(manager.kind, { params: { ...(url ? { url } : {}), open: token, ...(profile ? { profile } : {}) }, revealIfOpened: false })
+      const params = { ...(url ? { url } : {}), open: token, ...(profile ? { profile } : {}) }
+      Promise.resolve(open(manager.kind, { params, revealIfOpened: false })).catch(refused)
     } catch (error) {
-      settle()
-      appeared.catch(noop)
-      throw fail('SESSION_NOT_VISIBLE', `the sidebar refused to open a tab: ${errorMessage(error)}`)
+      refused(error)
     }
-    return await appeared
+    const tab = await appeared
+    if (signal?.aborted) throw abortReason(signal)
+    if (this.disposed) throw fail('UNAVAILABLE', 'the browser session was closed')
+    if (!tab || tab.disposed) throw fail('SESSION_NOT_VISIBLE', 'the new tab did not appear; keep this chat on screen with the right sidebar available and retry')
+    return tab
   }
 
   resolveOpen(token, tab) {
-    const waiter = this.openWaiters.get(token)
-    if (!waiter) return
-    this.openWaiters.delete(token)
-    waiter.resolve(tab)
+    this.openWaiters.get(token)?.(tab)
   }
 
-  /** The tab opened with this token, or undefined when none appears in time. */
-  waitOpen(token, ms = 8000) {
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.openWaiters.delete(token)
-        resolve(undefined)
-      }, ms)
-      this.openWaiters.set(token, { resolve: (tab) => { clearTimeout(timer); resolve(tab) } })
+  /** A delayed dock mount must not replay a cancelled request or a previous session's URL. */
+  navigationParams(dock) {
+    const params = dock.navigation?.params
+    if (typeof params?.open === 'string' && !this.openWaiters.has(params.open)) return undefined
+    return params
+  }
+
+  waitOpen(token, signal) {
+    return new Promise((resolve, reject) => {
+      const finish = (tab, error) => {
+        if (!this.openWaiters.delete(token)) return
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', cancel)
+        if (error) reject(error)
+        else resolve(tab)
+      }
+      const cancel = () => finish(undefined, abortReason(signal))
+      const timer = setTimeout(finish, 8000)
+      this.openWaiters.set(token, finish)
+      signal?.addEventListener('abort', cancel, { once: true })
     })
   }
 
@@ -305,9 +319,17 @@ class SessionBrowser {
   }
 
   dispose() {
+    if (this.disposed) return
+    this.disposed = true
+    for (const finish of this.openWaiters.values()) finish()
+    for (const ask of this.popupAsks.values()) clearTimeout(ask.timer)
+    this.popupAsks.clear()
+    this.popupPairs.clear()
+    this.pendingStates = []
     this.discardTrace()
     for (const tab of this.tabs.values()) tab.dispose()
     this.tabs.clear()
+    this.actions = undefined
   }
 }
 
@@ -359,7 +381,8 @@ const manager = {
     }
   },
 
-  findTab(dockTabId) {
+  findTab(dockTabId, sessionId) {
+    if (sessionId) return this.peek(sessionId)?.tabs.get(dockTabId)
     for (const session of this.sessions.values()) {
       const tab = session.tabs.get(dockTabId)
       if (tab) return tab
@@ -368,22 +391,30 @@ const manager = {
   },
 
   async workspaceKey(sessionId, signal) {
+    if (signal?.aborted) throw abortReason(signal)
     const source = this.workspaces
     if (!source || typeof source.getSnapshot !== 'function') return undefined
     try {
       if (source.getSnapshot().phase !== 'ready') {
-        await new Promise((resolve, reject) => {
-          let stop = noop
-          const timer = setTimeout(() => { stop(); resolve() }, 4000)
-          stop = source.subscribe(() => {
-            if (source.getSnapshot().phase !== 'ready') return
-            clearTimeout(timer)
-            stop()
-            resolve()
+        let timer, stop, cancel
+        try {
+          await new Promise((resolve, reject) => {
+            const check = () => {
+              try { if (source.getSnapshot().phase === 'ready') resolve() } catch (error) { reject(error) }
+            }
+            timer = setTimeout(resolve, 4000)
+            cancel = () => reject(abortReason(signal))
+            signal?.addEventListener('abort', cancel, { once: true })
+            stop = source.subscribe(check)
+            check()
           })
-          if (signal) signal.addEventListener('abort', () => { clearTimeout(timer); stop(); reject(abortReason(signal)) }, { once: true })
-        })
+        } finally {
+          clearTimeout(timer)
+          signal?.removeEventListener('abort', cancel)
+          stop?.()
+        }
       }
+      if (signal?.aborted) throw abortReason(signal)
       const snapshot = source.getSnapshot()
       if (snapshot.phase !== 'ready') return undefined
       const item = (snapshot.items || []).find(entry => Array.isArray(entry.sessionIds) && entry.sessionIds.some(id => id === sessionId))

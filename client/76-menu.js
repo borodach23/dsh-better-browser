@@ -1,13 +1,22 @@
 /* One surface for the page context menu and the toolbar's drill-down menu.
  * Keep subpages inside the dock: a fly-out would be clipped by narrow sidebars. */
+const MENU_BUTTON = { type: 'button', role: 'menuitem', tabIndex: -1 }
+
 function Popup({ x, y, alignRight, onClose, label, children, panel, onBack, trigger }) {
   const ref = useRef(null)
+  const previousPanel = useRef(null)
+  const focused = useRef(null)
   useLayoutEffect(() => {
     const node = ref.current
     const parent = node?.offsetParent
     if (!parent) return
     node.scrollTop = 0
-    node.querySelector('button:enabled')?.focus({ preventScroll: true })
+    // A parent page has a link to the panel we just left. On the way in,
+    // start on the first available action (Cancel on a confirmation).
+    const opener = previousPanel.current && node.querySelector(`button:enabled[data-next="${previousPanel.current}"]`)
+    previousPanel.current = panel
+    const first = node.querySelector('button:enabled:not(.dbb-menu-back, .dbb-danger)')
+    focusMenuItem(node, opener || first || node.querySelector('.dbb-menu-back'))
     // Anchor to the dock with CSS; resizing should never strand the menu
     // outside of the pane for a frame while ResizeObserver catches up.
     if (alignRight) return
@@ -23,6 +32,16 @@ function Popup({ x, y, alignRight, onClose, label, children, panel, onBack, trig
     return () => observer.disconnect()
   }, [x, y, alignRight, panel])
 
+  // A command can disable itself (e.g. reset zoom). Chromium may already
+  // have dropped focus to the document by the time React commits the update.
+  useLayoutEffect(() => {
+    const item = focused.current
+    const node = ref.current
+    if (!item?.disabled || !node?.contains(item)) return
+    const group = item.closest('[role="group"]')
+    focusMenuItem(node, group?.querySelector('button:enabled') || node.querySelector('button:enabled'))
+  })
+
   useEffect(() => {
     const onDown = event => {
       if (!ref.current?.contains(event.target) && !trigger?.current?.contains(event.target)) onClose()
@@ -36,37 +55,67 @@ function Popup({ x, y, alignRight, onClose, label, children, panel, onBack, trig
   }, [onClose, trigger])
 
   const onKeyDown = event => {
-    const { key, currentTarget: node } = event
-    const items = [...node.querySelectorAll('button:enabled')]
-    const index = items.indexOf(document.activeElement)
+    const { key, currentTarget: node, target } = event
+    if (event.defaultPrevented || event.nativeEvent.isComposing || isTextField(target)) return
+    if (event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && key !== 'Tab')) return
+    // Holding Enter to open a section must not activate its first command.
+    if (key === 'Enter' && event.repeat) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (key === 'Escape' || key === 'Tab' || (key === 'ArrowLeft' && onBack)) {
       if (onBack && key !== 'Tab') onBack()
       else {
         onClose()
+        // Let native Tab / Shift+Tab continue from the toolbar button.
         trigger?.current?.querySelector('button')?.focus({ preventScroll: true })
       }
-    } else if (key === 'ArrowRight' && items[index]?.hasAttribute('data-next')) {
-      items[index].click()
+    } else if (key === 'ArrowRight' && target.matches('button:enabled[data-next]')) {
+      target.click()
     } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) {
-      const next = key === 'Home' ? 0 : key === 'End' ? items.length - 1 : index + (key === 'ArrowDown' ? 1 : -1)
-      items[(next + items.length) % items.length]?.focus()
+      const items = [...node.querySelectorAll('button:enabled')]
+      const index = items.indexOf(target)
+      const next = key === 'Home' ? items[0] : key === 'End' ? items.at(-1)
+        : key === 'ArrowDown' ? items[index + 1] || items[0] : items[index - 1] || items.at(-1)
+      focusMenuItem(node, next)
     } else return
     if (key !== 'Tab') event.preventDefault()
     event.stopPropagation()
   }
   return h(Fragment, null,
     h('div', { className: 'dbb-backdrop', onContextMenu: event => { event.preventDefault(); onClose() } }),
-    h('div', { ref, className: 'dbb-menu', style: alignRight ? { right: 5, top: y } : undefined, role: 'menu', 'aria-label': label, tabIndex: -1, onKeyDown, 'data-panel': panel },
-      onBack ? h('button', { type: 'button', role: 'menuitem', className: 'dbb-menu-back', onClick: onBack, title: t('back') },
+    h('div', {
+      key: panel, ref, className: 'dbb-menu', style: alignRight ? { right: 5, top: y } : undefined,
+      role: 'menu', 'aria-label': label, tabIndex: -1, onKeyDown, 'data-panel': panel,
+      onFocus: event => { focused.current = event.target },
+      onBlur: event => {
+        if (!event.target.disabled) focused.current = null
+        const next = event.relatedTarget
+        if (next && !event.currentTarget.contains(next) && !trigger?.current?.contains(next)) onClose()
+      },
+    },
+      onBack ? h('button', { ...MENU_BUTTON, className: 'dbb-menu-back', onClick: onBack, title: t('back'), 'aria-label': t('back') },
         h(Icon, { name: 'back' }), label) : null,
       children))
 }
 
-function MenuItem({ icon, label, hint, onSelect, disabled, danger, active, onClose, next }) {
+function focusMenuItem(menu, button) {
+  const target = button || menu
+  target.focus({ preventScroll: true })
+  if (button && (menu.scrollHeight > menu.clientHeight || menu.scrollWidth > menu.clientWidth)) {
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' })
+  }
+}
+
+function MenuItem({ icon, label, hint, onSelect, disabled, danger, active, onClose, next, describedBy }) {
   return h('button', {
-    type: 'button', role: 'menuitem', disabled: Boolean(disabled),
+    ...MENU_BUTTON, disabled: Boolean(disabled),
     className: cx('dbb-menu-item', danger && 'dbb-danger', active && 'dbb-active'),
     'data-next': next || undefined, 'aria-current': active || undefined,
+    // The parent item is unmounted while its child menu is open.
+    'aria-haspopup': next ? 'menu' : undefined, 'aria-expanded': next ? false : undefined,
+    'aria-describedby': describedBy,
     onClick: () => { onClose?.(); onSelect() },
   }, icon ? h(Icon, { name: icon }) : h('i'), h('span', null, label),
   hint ? h('small', null, hint) : null, next ? h(Icon, { name: 'forward' }) : null)
@@ -85,12 +134,16 @@ function deviceLabel(device) {
 function ZoomControls({ tab, disabled }) {
   const { zoom, fit, emulation } = tab.state
   const fixed = disabled || Boolean(emulation)
+  const percent = `${Math.round((emulation ? fit : zoom) * 100)}%`
+  const step = (icon, label, onClick) => h('span', { className: 'dbb-tool-wrap', 'data-tool': icon },
+    h('button', { ...MENU_BUTTON, className: 'dbb-tool', disabled: fixed, title: label, 'aria-label': label, onClick },
+      h(Icon, { name: icon })))
   return h('div', { className: 'dbb-menu-row', role: 'group', 'aria-label': t('zoom') },
     h('span', null, t('zoom')),
-    h(ToolButton, { icon: 'zoomOut', label: t('zoom.out'), disabled: fixed, onClick: () => tab.setZoom(zoom - 0.1) }),
-    h('button', { type: 'button', className: 'dbb-zoom', disabled: fixed || zoom === 1, title: t('zoom.reset'), onClick: () => tab.setZoom(1) },
-      `${Math.round((emulation ? fit : zoom) * 100)}%`),
-    h(ToolButton, { icon: 'zoomIn', label: t('zoom.in'), disabled: fixed, onClick: () => tab.setZoom(zoom + 0.1) }))
+    step('zoomOut', t('zoom.out'), () => tab.setZoom(zoom - 0.1)),
+    h('button', { ...MENU_BUTTON, className: 'dbb-zoom', disabled: fixed || zoom === 1,
+      title: t('zoom.reset'), 'aria-label': `${t('zoom.reset')}: ${percent}`, onClick: () => tab.setZoom(1) }, percent),
+    step('zoomIn', t('zoom.in'), () => tab.setZoom(zoom + 0.1)))
 }
 
 function MoreMenu({ tab, position, trigger, onClose, page, actions }) {
@@ -98,7 +151,7 @@ function MoreMenu({ tab, position, trigger, onClose, page, actions }) {
   const state = tab.state
   const locked = tab.userLocked()
   const hasUrl = isWebUrl(state.url)
-  const back = panel === 'clear' || panel === 'reset' ? 'data' : 'main'
+  const onBack = panel === 'main' ? undefined : () => setPanel(panel === 'clear' || panel === 'reset' ? 'data' : 'main')
   const section = (icon, name, hint, disabled) => h(MenuItem, {
     icon, label: t(`menu.${name}`), next: name, hint, disabled, onSelect: () => setPanel(name),
   })
@@ -146,10 +199,11 @@ function MoreMenu({ tab, position, trigger, onClose, page, actions }) {
       case 'clear':
       case 'reset': {
         const clear = panel === 'clear'
+        const describedBy = `dbb-menu-confirm-${tab.id}`
         return h(Fragment, null,
-          h('div', { className: 'dbb-menu-note' }, t(`menu.${panel}Hint`, { host: hostOf(state.url) })),
-          item('back', 'takeover.cancel', () => setPanel('data'), false, { onClose: undefined }),
-          item(clear ? 'trash' : 'reset', `menu.${panel}`, actions[panel], locked || (clear && !page), { danger: true }))
+          h('div', { className: 'dbb-menu-note', id: describedBy }, t(`menu.${panel}Hint`, { host: hostOf(state.url) })),
+          item('back', 'takeover.cancel', onBack, false, { onClose: undefined, describedBy }),
+          item(clear ? 'trash' : 'reset', `menu.${panel}`, actions[panel], locked || (clear && !page), { danger: true, describedBy }))
       }
       default:
         return h(Fragment, null,
@@ -169,7 +223,6 @@ function MoreMenu({ tab, position, trigger, onClose, page, actions }) {
     }
   }
   return h(Popup, {
-    ...position, trigger, alignRight: true, panel, onClose, label: title,
-    onBack: panel === 'main' ? undefined : () => setPanel(back),
+    ...position, trigger, alignRight: true, panel, onClose, onBack, label: title,
   }, contents())
 }
