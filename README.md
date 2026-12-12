@@ -1,6 +1,6 @@
 # <img src="docs/icon.png" width="40" height="40" alt=""> dsh-better-browser
 
-English · [Русский](README.ru.md) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
+English · [Русский](README.ru.md) · [Screenshots](#screenshots) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
 
 A browser in the right sidebar of **DeepSeek Harness Desktop**. You and the agent see the same
 page. Pick the exact control that looks wrong, send it to chat, then watch the agent reproduce
@@ -37,33 +37,36 @@ text and, when available, the source component. Try asking:
   While the agent has exclusive control, menus are locked and the pane's tab strip is
   protected against accidental clicks.
   Choose **Take control** to pause actions or **Work together** for shared input.
-- **Explore the toolbar.** **More** groups commands under **Device**, **Capture & export**,
-  **Tools** and **Site data**.
 
-<details>
-<summary>Circle an element, add a note or edit text</summary>
+## Screenshots
 
-In design mode, circle an element with the pencil. Choose **Add a note**, click beside
-the circle and start typing. The editor opens next to the pin.
+### Pin a note beside a button
 
-Press **Enter** or click outside to keep the caption on the page. **Shift+Enter** inserts
-a line break and **Esc** cancels the edit. With the note tool selected, click the caption
-or the pin to edit it again.
+In design mode, circle the button with the pencil. Choose **Add a note**, click beside
+the circle and type a suggestion such as “Button label: ‘View map’”.
+
+![The note editor opens beside the circled Explore the route button](docs/note.en.png)
+
+Press **Enter**, choose **Done** or click outside to keep the caption beside the pin.
+**Shift+Enter** inserts a line break and **Esc** cancels the edit.
+
+### Share the annotated page
+
+The caption stays visible on the page and appears in the screenshot. With the note tool
+selected, click the caption or the pin to edit it again.
 
 ![A circled button with a note suggesting a new label](docs/design.en.png)
 
-To edit the page itself, choose **T** and double-click text. Undo removes the last change.
-Send adds the change list and annotated screenshot to your chat draft. Leaving design mode
-removes the annotations and reverts the page preview.
+To preview the new label on the button itself, choose **T** and double-click the text.
+**Send to chat** adds the change list and screenshot to your draft. Leaving design mode
+removes the annotations and restores the original page.
 
-</details>
+### Explore the More menu
 
-<details>
-<summary>See the menu in dark mode</summary>
+Choose **Device** to check a phone layout or **Capture & export** to save a PDF.
+Open the console under **Tools** or clear the current site's storage under **Site data**.
 
-![Compact More menu](docs/menu.en.png)
-
-</details>
+![The More menu in dark mode with zoom controls and four sections](docs/menu.en.png)
 
 Screenshots show the plugin components rendering a local Atlas Notes demo. The sidebar
 uses your DSH theme.

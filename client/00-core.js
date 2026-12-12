@@ -5,7 +5,7 @@
 /* ------------------------------------------------------------------ */
 
 const PLUGIN_ID = 'dsh-better-browser'
-const CLIENT_VERSION = '1.14.0'
+const CLIENT_VERSION = '1.14.1'
 const PROTOCOL_VERSION = 4
 const API_PREFIX = '/api/better-browser'
 const RUNTIME_VERSION = `${CLIENT_VERSION}+1`

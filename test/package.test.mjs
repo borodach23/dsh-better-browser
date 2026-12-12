@@ -1,7 +1,7 @@
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -151,6 +151,22 @@ describe('packages DSH provides', () => {
   })
 })
 
+function checkGallery(markdown, language, path) {
+  const visible = markdown.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, '')
+  const images = [...visible.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)]
+  const prefix = path.startsWith('docs/') ? '' : 'docs/'
+  const expected = ['browser', 'note', 'design', 'menu'].map(view => `${prefix}${view}.${language}.png`)
+  assert.deepEqual(images.map(([, , src]) => src), expected, `${path}: visible localized screenshots`)
+  for (const [, alt, src] of images) assert.ok(alt.trim(), `${path}: alternative text for ${src}`)
+}
+
+function pngSize(file) {
+  const data = readFileSync(join(root, file))
+  assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', file)
+  assert.ok(data.length <= 5 * 1024 * 1024, `${file}: DSH detailImageMaxBytes`)
+  return [data.readUInt32BE(16), data.readUInt32BE(20)]
+}
+
 describe('the plugin\'s page in DSH', () => {
   const localeDir = join(root, 'locale')
   const locales = Object.fromEntries(readdirSync(localeDir).filter(name => name.endsWith('.json')).map(name => [name.slice(0, -5), JSON.parse(readFileSync(join(localeDir, name), 'utf8'))]))
@@ -186,38 +202,28 @@ describe('the plugin\'s page in DSH', () => {
       assert.ok(locales[language].meta.description.includes(labels['tab.title']), `${language}: tab name`)
       for (const key of [
         'tab.title', 'more', 'menu.devices', 'menu.capture', 'menu.tools', 'menu.data', 'design.tool.note',
-        'lock.take', 'lock.share', 'paused.resume', 'takeover.done', 'takeover.cancel',
+        'design.send', 'lock.take', 'lock.share', 'paused.resume', 'takeover.done', 'takeover.cancel',
         'settings.title', 'settings.preset.default', 'settings.preset.full',
       ]) {
         assert.ok(labels[key] && guide.includes(labels[key]), `${path}: ${key} (${labels[key]})`)
       }
-      for (const term of ['Ctrl+Shift+C', 'Ctrl+Shift+S', 'Enter', 'Esc', 'CAPTCHA', 'docs/REFERENCE.md']) {
+      for (const term of ['Ctrl+Shift+C', 'Ctrl+Shift+S', 'Shift+Enter', 'Esc', 'CAPTCHA', 'docs/REFERENCE.md']) {
         assert.ok(guide.includes(term), `${path}: ${term}`)
       }
     }
   })
 
-  test('each DSH guide embeds the bundled preview with alternative text', () => {
-    for (const path of Object.values(detailPaths)) {
-      const guide = readFileSync(join(root, path), 'utf8')
-      const images = [...guide.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)]
-      assert.deepEqual(images.map(match => match[2]), ['preview.svg'], `${path}: offline preview`)
-      assert.ok(images[0][1].trim(), `${path}: alternative text`)
-      assert.ok(statSync(join(root, dirname(path), 'preview.svg')).isFile())
+  test('each DSH guide shows the localized screenshots without relying on the README', () => {
+    for (const [language, path] of Object.entries(detailPaths)) {
+      checkGallery(readFileSync(join(root, path), 'utf8'), language, path)
     }
   })
 
-  test('the preview is a self-contained, text-free SVG of the DSH size', () => {
-    const file = join(root, 'docs', 'preview.svg')
-    const svg = readFileSync(file, 'utf8')
-    assert.ok(statSync(file).size < 1024 * 1024)
-    const rootTag = svg.match(/^<svg\b[^>]*>/)?.[0] ?? ''
-    assert.match(rootTag, /\bwidth="640"/)
-    assert.match(rootTag, /\bheight="300"/)
-    assert.match(rootTag, /\bviewBox="0 0 640 300"/)
-    assert.doesNotMatch(svg, /<(?:text|script|style|foreignObject|image|animate\w*|set)\b/i)
-    assert.doesNotMatch(svg, /\son[a-z]+\s*=/i, 'no event handlers')
-    assert.doesNotMatch(svg, /href\s*=|url\(|@import/i, 'no external resources')
+  test('the note editor close-ups ship alongside the full-size views', () => {
+    for (const language of Object.keys(detailPaths)) {
+      const [width, height] = pngSize(`docs/note.${language}.png`)
+      assert.ok(width >= 600 && height >= 150 && width > 2 * height, `${language}: note close-up`)
+    }
   })
 })
 
@@ -237,29 +243,36 @@ describe('GitHub documentation', () => {
     assert.match(entry, /^category: browser$/m)
     assert.ok(entry.includes(`https://raw.githubusercontent.com/${repo}/main/docs/icon.png`))
     const images = JSON.parse(readFileSync(join(root, 'screenshots.json'), 'utf8'))
-    assert.ok(images.length >= 1 && images.length <= 8)
-    assert.equal(new Set(images).size, images.length)
-    for (const file of ['docs/icon.png', ...images]) {
-      assert.match(file, /^docs\/[a-z.]+\.png$/)
-      const data = readFileSync(join(root, file))
-      assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', file)
-      const size = [data.readUInt32BE(16), data.readUInt32BE(20)]
-      if (file === 'docs/icon.png') assert.deepEqual(size, [512, 512])
-      else assert.ok(size[0] >= 900 && size[1] >= 600, file)
+    const views = ['browser', 'design', 'menu']
+    assert.deepEqual(images, ['en', 'ru'].flatMap(lang => views.map(view => `docs/${view}.${lang}.png`)))
+    assert.deepEqual(pngSize('docs/icon.png'), [512, 512])
+    for (const file of images) {
+      const [width, height] = pngSize(file)
+      assert.ok(width >= 900 && height >= 600, file)
     }
   })
 
-  test('quick starts link to each other, the localized screenshot and the shared reference', () => {
+  test('quick starts show the screenshots inline and link to both languages and shared docs', () => {
     const pages = { en: 'README.md', ru: 'README.ru.md' }
     for (const [language, path] of Object.entries(pages)) {
       const page = readFileSync(join(root, path), 'utf8')
       assert.ok(manifest.files.includes(path), `${path} is packaged`)
       assert.match(page, /^dsh plugin --profile desktop add github:borodach23\/dsh-better-browser$/m)
       assert.ok(page.includes(`](${pages[language === 'en' ? 'ru' : 'en']})`), `${path}: language switch`)
-      assert.ok(page.includes(`](docs/browser.${language}.png)`), `${path}: screenshot`)
-      assert.ok(page.includes(`](docs/design.${language}.png)`), `${path}: annotated screenshot`)
+      checkGallery(page, language, path)
       assert.ok(page.includes('Shift+Enter'), `${path}: multiline notes`)
       assert.ok(page.includes('](docs/REFERENCE.md)'), `${path}: reference`)
+      assert.ok(page.includes('](CHANGELOG.md)'), `${path}: changelog`)
+    }
+  })
+
+  test('the packaged changelog starts with the current release and uses English sections', () => {
+    assert.ok(manifest.files.includes('CHANGELOG.md'))
+    const log = readFileSync(join(root, 'CHANGELOG.md'), 'utf8')
+    const latest = log.match(/^## \[([^\]]+)\] — \d{4}-\d{2}-\d{2}$/m)
+    assert.equal(latest?.[1], manifest.version)
+    for (const [, section] of log.matchAll(/^### (.+)$/gm)) {
+      assert.match(section, /^(Added|Changed|Deprecated|Removed|Fixed|Security|Verified)$/)
     }
   })
 

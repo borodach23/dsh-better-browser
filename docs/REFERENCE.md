@@ -374,7 +374,8 @@ references, checks targets and collects selection data.
   live events and incremental replies using a per-document sequence number.
   Commands in `64-` through `67-` register in `68-dispatch.js`; duplicate operations fail at startup.
 - `skills/better-browser/SKILL.md` contains agent guidance. `locale/*.json` links DSH to the
-  localized `docs/DETAIL*.md` pages and their shared `preview.svg`.
+  localized `docs/DETAIL*.md` pages. Images in those pages resolve relative to `docs/`,
+  not the repository root. Keep the screenshots visible in both READMEs as well.
 - `node --test test/package.test.mjs` checks package resolution and documentation without rebuilding.
   The full suite also exercises policy, settings, a fake DSH host, the client in a VM, the proxy
   relay, patch handlers and optional Chrome end-to-end tests.
@@ -398,10 +399,13 @@ at runtime. With Chromium and `puppeteer-core` available, `npm run preview` rend
 languages using the real sidebar components, a local fixture and a stub Desktop bridge.
 It checks the four frame edges, small docks, control handoff, menu bounds, keyboard
 navigation, DockKit gestures and note placement with multiple toolbars open. It writes
-`docs/icon.png` from `docs/icon.svg` and the six PNGs listed in `screenshots.json`.
-No private session or third-party site is used.
+`docs/icon.png` from `docs/icon.svg` and four screenshots per language: `browser`, `note`,
+`design` and `menu`. The DSH detail pages and GitHub guides include all four.
+`screenshots.json` lists the six full-page views for DSHMarket, leaving out the two
+close-ups of the note editor. No private session or third-party site is used.
 
-Before submitting a release, run `npm run check`, `npm test` and `npm pack --dry-run`.
+Write release notes in English in `CHANGELOG.md`. Before submitting a release, run
+`npm run check`, `npm test` and `npm pack --dry-run`.
 For [DSHMarket](https://github.com/Sun-0306/dshmarket), follow the
 [catalog contribution guide](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md).
 The proposed entry is `market/borodach23__dsh-better-browser.yml`; submit only that file

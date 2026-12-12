@@ -227,7 +227,17 @@ async function checkNote(page, lang, button) {
   assert.ok(input.left > x && input.left < x + 40 && input.top <= y && done.bottom >= y,
     `${lang} editor placement: ${JSON.stringify({ x, y, input, done })}`)
   await page.keyboard.type(caption)
-  if (exportImages) await page.screenshot({ path: local(`./.fixtures/note.${lang}.png`) })
+  if (exportImages) {
+    // Keep the circled target and editor together. The next screenshot shows the full page.
+    const left = Math.floor(button.x - 44)
+    const top = Math.floor(input.top - 20)
+    const right = Math.ceil(done.right + 32)
+    const bottom = Math.ceil(Math.max(done.bottom, button.y + button.height) + 26)
+    await page.screenshot({
+      path: local(`../docs/note.${lang}.png`),
+      clip: { x: left, y: top, width: right - left, height: bottom - top },
+    })
+  }
   await page.keyboard.press('Enter')
   const label = await bounds('button', caption)
   assert.ok(label.left > x && label.left < x + 30 && label.top <= y && label.bottom >= y,

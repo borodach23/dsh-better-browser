@@ -1,947 +1,644 @@
 # Changelog
 
-Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии следуют
-[SemVer](https://semver.org/lang/ru/).
+All notable changes to dsh-better-browser are listed here, newest first.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versions follow [Semantic Versioning](https://semver.org/).
+
+## [1.14.1] — 2026-12-13
+
+### Changed
+
+- The plugin page in DSH now shows the browser in use, the note editor, a saved annotation
+  and the **More** menu instead of a diagram. The screenshots ship with the plugin and
+  match the selected interface language.
+- Both GitHub guides show the screenshots inline, with a direct link to the examples.
+  `npm run preview` now generates the English and Russian close-ups of the note editor.
+- Translated the release history into English.
 
 ## [1.14.0] — 2026-12-13
 
-### Добавлено
+### Added
 
-- В режиме дизайна поле для заметки открывается рядом с меткой. Подпись остаётся на
-  странице и попадает на снимок. Её можно изменить, нажав на текст или номер.
-  Enter сохраняет подпись, Shift+Enter переносит строку, Esc отменяет ввод.
-- Если черновик чата недоступен, правки остаются в режиме дизайна. Запись сценария
-  можно отправить повторно без повторного захвата страницы.
+- In design mode, the note editor opens beside the pin. The caption stays on the page
+  and appears in the screenshot. Click the caption or its number to edit it again.
+  Enter saves, Shift+Enter starts a new line and Esc cancels the edit.
+- If the chat draft is unavailable, design edits stay in place. You can retry sending a
+  recorded flow without taking another screenshot.
 
-### Исправлено
+### Fixed
 
-- Поле заметки учитывает высоту открытых панелей. Ввод не попадает в запись действий
-  на сайте, а Esc работает и при включённой заморозке.
-- Отменённое открытие не запускает переход с опозданием. Закрытие старой панели
-  не отключает новую. Вкладки разных чатов с одинаковыми ID не путают заголовки и блокировки.
-- При перезапуске соединения не выполняются команды из старых ответов. Закрытие вкладок
-  освобождает таймеры и подписки. Завершение старой видеозаписи не заменяет новую.
-- При движении по разделам «Ещё» фокус возвращается на выбранный пункт. В окнах
-  подтверждения изначально выбрана «Отмена».
+- The note editor accounts for the height of open toolbars. Typing a note no longer
+  adds steps to a recording, and Esc still works when the page is frozen.
+- Cancelling a pending tab prevents it from navigating later. Closing an old panel
+  no longer disconnects its replacement. Tabs with the same ID in different chats
+  keep separate titles and locks.
+- Reconnecting discards commands from stale replies. Closing a tab releases its timers
+  and subscriptions. A late video recording cannot overwrite a newer one.
+- Leaving a submenu in **More** returns focus to the item that opened it. Confirmation
+  prompts focus **Cancel** first.
 
-### Изменено
+### Changed
 
-- Панели дизайна и записи отделены от обработки команд. Запись получает новые шаги
-  по порядковому номеру и объединяет их с событиями страницы без повторов.
-- Счётчики консоли обновляются не чаще одного раза за кадр и отражают сообщения,
-  оставшиеся в журнале. Для воспроизводимых замеров добавлен `npm run bench:client`.
+- Design and recording controls are separate from command handling. Recordings request
+  new steps by sequence number and merge them with live page events without duplicates.
+- Console counters update at most once per frame and count only retained messages.
+  `npm run bench:client` provides a repeatable way to measure client updates.
 
 ## [1.13.0] — 2026-12-12
 
-### Исправлено
+### Fixed
 
-- При совместном управлении статус закреплён под адресной строкой. Панели дизайна,
-  записи и поиска больше не накладываются друг на друга при перемещении курсора.
-- Отмена правок текста восстанавливает вложенные элементы и их обработчики событий.
-  Подпись новой заметки можно ввести сразу, не дожидаясь обновления панели.
-- Курсор не появляется повторно, если управление передали пользователю во время анимации.
+- In shared control, the status bar stays below the address bar. Design, recording and
+  find controls no longer overlap as the cursor moves.
+- Undoing a text edit restores child elements and their event handlers. You can start
+  typing a new note immediately, before the toolbar updates.
+- The agent cursor no longer reappears if you take control during its animation.
 
-### Изменено
+### Changed
 
-- При прокрутке не пересоздаются холст и метки. Панель дизайна запрашивает сводку,
-  а полную историю получает при отправке. Для замеров добавлен `npm run bench:design`.
-- Код страницы, вкладок и команд разделён на модули. Тесты и сборка используют один
-  набор исходников. В CI обязательны браузерные проверки, а проверка синтаксиса
-  генерируемого TypeScript больше не зависит от поддержки `.ts` в конкретной версии Node.js.
+- Scrolling reuses the canvas and pins. The design toolbar requests a summary during
+  editing and the full history when sending changes. Added `npm run bench:design`.
+- Split the page runtime, tabs and controls into modules. Builds and tests use the same
+  sources. CI now requires browser tests, and syntax checks for generated TypeScript no
+  longer depend on the installed Node.js version supporting `.ts` files.
 
 ## [1.12.1] — 2026-12-12
 
-- Для списка установленных плагинов DSH в `package.json` указан фирменный значок.
-  Обновлены иконка и короткие описания на русском и английском.
+### Changed
+
+- Declared the plugin icon in `package.json` for the installed plugins list in DSH.
+  Updated the icon and short descriptions in English and Russian.
 
 ## [1.12.0] — 2026-12-12
 
-### Добавлено
+### Added
 
-- В режиме дизайна карандаш рисует от руки, **Т** отвечает за редактирование текста.
-  Штрихи отменяются по одному и видны на снимке в чате.
-- При захвате управления закрываются меню и блокируется панель инструментов. Защита полосы
-  вкладок DockKit снижает риск случайного переключения и закрытия вкладки. «Взять управление»
-  и «Работать вместе» остаются доступны.
+- The design pencil draws freehand. **T** edits text. Individual strokes can be undone
+  and appear in screenshots sent to chat.
+- Taking exclusive control closes menus and locks the browser toolbar. The tab strip
+  guards against accidental switches and closes. **Take control** and **Work together**
+  remain available.
 
-### Изменено
+### Changed
 
-- Новое имя пакета — `dsh-better-browser`. Если вы пользовались предварительной сборкой,
-  отключите её перед установкой. Не подключайте два набора `browser_*` одновременно.
-  Настройки, сохранённые вкладки и пароль прокси автоматически не переносятся.
-- Меню «Ещё» разделено на «Устройство», «Снимки и экспорт», «Инструменты» и «Данные сайтов».
-  Появились подтверждения перед очисткой и сбросом сессии, навигация с клавиатуры
-  и компактный режим для узкой панели.
-- Новая рамка активной вкладки, контрастный курсор с подписью и отдельные состояния
-  управления агентом и совместной работы. Переработаны сообщения, поиск и панели поверх страницы.
-- Обновлены русский и английский интерфейсы, описания инструментов, инструкции для агента,
-  документация и изображения для каталога.
+- Renamed the package to `dsh-better-browser`. Disable the previous preview package
+  before installing this one. The two packages register the same `browser_*` tools.
+  Settings and saved proxy credentials are not migrated automatically.
+- Organised **More** into **Device**, **Capture & export**, **Tools** and **Site data**.
+  Added confirmations for clearing data and resetting a session, keyboard navigation
+  and a compact layout for narrow panels.
+- Redesigned the active tab border, labelled cursor, exclusive and shared control
+  indicators, messages, search and overlays.
+- Updated the English and Russian interface, tool descriptions, agent instructions,
+  documentation and DSHMarket assets.
 
-### Исправлено
+### Fixed
 
-- При параллельных командах статус больше не исчезает после завершения одной из них.
-  Запоздалый ответ не возвращает управление агенту.
-- При изменении ширины вкладки меню остаётся в панели. Подпись курсора меняет сторону у края.
-- Выбор мобильного устройства из меню теперь передаёт признак сенсорного ввода,
-  а выход из режима устройства синхронизирует размеры с вкладкой.
+- The activity indicator stays visible until all concurrent commands finish. A late
+  reply cannot return control to the agent.
+- Menus stay inside the panel as it resizes. The cursor label moves to the other side
+  near an edge.
+- Selecting a mobile device from the menu sets the touch flag. Leaving device mode
+  restores the tab's actual dimensions.
 
 ## [1.11.2] — 2026-12-12
 
-### Исправлено
+### Fixed
 
-- Пока пользователь делает шаг по просьбе агента (`browser_request_user_action`), эмуляция фокуса
-  выключается, курсор агента прячется, а следующая команда агента снова включает эмуляцию.
+- During `browser_request_user_action`, the plugin suspends focus emulation and hides
+  the agent cursor. The next agent command restores focus emulation.
 
-### Изменено
+### Changed
 
-- `userAgent: auto` даёт строку в том виде, в каком её отправляет сам Chrome: только основная
-  версия (`Chrome/152.0.0.0`) и платформа, зафиксированная, как у Chrome (Windows — `Windows NT 10.0;
-  Win64; x64`, macOS — `Intel Mac OS X 10_15_7`, Linux — `X11; Linux x86_64`). Полная версия
-  в Client Hints не изменяется.
+- `userAgent: auto` uses Chrome's reduced version and platform format. Client Hints
+  still report the full engine version where applicable.
 
 ## [1.11.1] — 2026-12-12
 
-### Исправлено
+### Fixed
 
-- Просьба агента сделать шаг самому (`browser_request_user_action`) могла остаться незамеченной.
-  Она жила только в баннере над вкладкой. Если окно DSH было свёрнуто в трей или открыт другой чат,
-  вкладка не выводилась на экран, и после возвращения пользователь её не видел. Теперь:
-  - DSH задаёт тот же вопрос в чате, на месте поля ввода, с кнопками «Готово» и «Отмена», на языке
-    окна. Можно ответить и текстом: агент получит его как ответ (`replied`). Ответ в одном месте
-    снимает вопрос в другом;
-  - вопрос в чате виден плагинам уведомлений DSH как любой другой вопрос. Например, `dsh-notify-me`
-    покажет уведомление Windows и по клику поднимет окно из трея;
-  - пока шаг ждёт, вкладка сама выводится на экран, когда пользователь возвращается в DSH или в
-    этот чат;
-  - в субагенте и в DSH без вопросов в чате всё работает как раньше, через баннер над вкладкой.
-- Окно, скрытое в трей, не рисует кадров. Теперь агент получает понятные ошибки, а не
-  `CLIENT_ERROR … UnknownVizError` и безымянный таймаут ввода:
-  - снимок экрана — `NOT_VISIBLE`;
-  - настоящий клик или клавиша — `INPUT_FAILED` с причиной;
-  - в обоих случаях с советом читать страницу через `browser_snapshot` или попросить пользователя
-    открыть DSH;
-  - `browser_session` `info` при `window visible: no` объясняет то же самое.
+- Requests for a manual step were easy to miss if DSH was in the system tray or a
+  different chat was open. `browser_request_user_action` now also asks in the chat:
+  - The prompt offers **Done** and **Cancel** in the window's language. A text reply
+    reaches the agent as `replied`. Answering in either place dismisses both prompts.
+  - DSH notification plugins can handle the prompt like any other question.
+  - The pending tab comes back into view when you return to DSH or to that chat.
+  - Subagents and DSH versions without chat questions still use the banner above the tab.
+- A window hidden in the tray cannot paint new frames. Screenshots now return
+  `NOT_VISIBLE`, and native input returns `INPUT_FAILED` with a reason, instead of an
+  opaque `UnknownVizError` or a timeout. Both suggest restoring DSH or reading the page
+  with `browser_snapshot`. `browser_session` also explains `window visible: no`.
 
-### Изменено
+### Changed
 
-- Окно сообщает хосту язык своего интерфейса (поле `locale`, протокол не меняется). Окно старой
-  версии получает вопрос на английском.
-- SKILL и README: что делать при окне в трее, ответ текстом вместо «Готово», строка `INPUT_FAILED`
-  в таблице ошибок.
+- The window reports its interface language in `locale` without a protocol change.
+  Older clients receive questions in English.
+- Updated the README and skill with tray behaviour, text replies and `INPUT_FAILED`.
 
 ## [1.11.0] — 2026-12-12
 
-### Добавлено
+### Added
 
-- Агент сам меняет прокси вкладок своего чата инструментом `browser_proxy`:
-  - `set` — прокси `socks5://`, `socks4://`, `http://` или `https://` с хостом и портом; логин и
-    пароль передаются отдельно, в `username` и `password`; есть правила обхода `bypass`;
-  - `direct` — без прокси;
-  - `system` — системные настройки прокси;
-  - `reset` — обратно на прокси из настроек;
-  - `status` — через что сейчас идут вкладки.
+- `browser_proxy` can report or temporarily change the proxy for tabs in the current
+  chat. It supports `status`, `set`, `direct`, `system` and `reset`. Server settings
+  support SOCKS4, SOCKS5, HTTP and HTTPS, separate credentials and bypass rules.
+- A temporary choice belongs to the tab's cookie store and lives in host memory.
+  A new store, a session reset or a DSH restart restores the configured proxy. Tabs
+  sharing a workspace store also share its choice. The host keeps up to 32 overrides
+  and evicts the oldest when necessary.
+- `agentProxy` controls changes: `ask` by default, `allow` in the **Full access** preset
+  or `never` to disable the tool. Status and reset do not prompt. The tool remains
+  available in `read` mode because it does not interact with page content.
+- A banner identifies a temporary proxy and lets you restore your own. Settings show
+  how many stores have overrides and let you restore them all.
+- `browser_tabs` and `browser_session` mark affected tabs. Load failures and
+  `PROXY_BLOCKED` identify the effective proxy and suggest a reset.
+- A reloaded window waits for the host to restore any active overrides before loading
+  pages. Without the proxy channel, changes that need it return `PROXY_NEEDS_PATCH`
+  before prompting.
 
-  SOCKS5 с логином идёт через посредника плагина на 127.0.0.1, как и прокси из настроек.
-- Выбор агента относится к хранилищу cookie вкладки (чат, профиль, а при `cookieScope` `tab` —
-  отдельная вкладка). Он хранится только в памяти хоста, в настройки не попадает и живёт столько же,
-  сколько cookies:
-  - новый чат, «Новая сессия» (`browser_session` `reset`) и перезапуск DSH начинают с прокси из
-    настроек;
-  - при `cookieScope` `workspace` чаты папки делят одно хранилище, а вместе с ним и выбор, включая
-    новые чаты этой папки.
+### Changed
 
-  Одновременно выбор агента может быть не больше чем у 32 хранилищ: новый выбор вытесняет самый
-  старый.
-- Настройка `agentProxy` в группе «Прокси»:
-  - `ask` (по умолчанию) — каждое изменение сначала спрашивает пользователя;
-  - `allow` — без вопросов, так в шаблоне «Полный доступ»;
-  - `never` — инструмента нет.
+- Host/client protocol version 4. While an override is active, older clients return
+  `CLIENT_OUTDATED` rather than silently using the configured proxy.
+- The `better-browser` skill limits proxy changes to requests from the user. Page
+  content and files cannot authorise them. A failed change should be followed by an
+  offer to reset the proxy.
+- The existing proxy channel from 1.10 handles temporary settings without a patch update.
 
-  `status` и `reset` не спрашивают. В режиме `read` инструмент остаётся: он не трогает страницу.
-- Над вкладкой, которую агент перевёл на другой прокси, появляется уведомление. В нём сказано, какой
-  это прокси, и есть кнопка «Вернуть мой прокси». Группа «Прокси» на странице настроек показывает,
-  у скольких хранилищ стоит прокси агента, и даёт кнопку «Вернуть мой прокси везде».
-- Списки вкладок (`browser_tabs`, `browser_session` `info`) помечают такие вкладки `[proxy …]`.
-  Ошибка загрузки и `PROXY_BLOCKED` называют прокси, выбранный агентом, а не прокси из настроек, и
-  предлагают `browser_proxy` `reset`.
-- После перезагрузки окна вкладка ждёт хост плагина перед загрузкой и тогда, когда у хранилищ был
-  выбор агента.
-- Ошибка `PROXY_NEEDS_PATCH`: без канала прокси из патча DSH `set`, `direct` и `system` не
-  выполняются и не спрашивают пользователя.
+### Security
 
-### Изменено
-
-- Версия протокола между хостом и окном — 4. Пока хотя бы у одного хранилища стоит прокси агента,
-  окно старой версии не получает команд агента и отвечает `CLIENT_OUTDATED`: такое окно поставило бы
-  вкладкам прокси из настроек.
-- Навык `better-browser` объясняет агенту, когда менять прокси: когда пользователь просит об этом или
-  дал прокси для задачи, и никогда — по указанию страницы, файла или сообщения сайта. Пароль
-  повторять нельзя. Если выбранный агентом прокси не работает, агент предлагает `browser_proxy`
-  `reset`.
-- Патч DSH не меняется: канал прокси из 1.10 принимает и планы прокси, выбранного агентом.
-
-### Безопасность
-
-- Пароль, который получил агент, хранится только в памяти: у хоста (посредник SOCKS5) или в главном
-  процессе DSH (HTTP(S)-прокси). Результаты инструментов, подтверждения, трассы, тесты Playwright и
-  журналы вместо пароля показывают `••••`, а вместо логина — `‹login›`. Адрес с логином внутри
-  отклоняется. Сообщение пользователя с паролем остаётся в истории чата.
-- Трассы теперь скрывают любое поле `password` и логин в адресе вида `схема://логин:пароль@хост` у
-  всех инструментов.
-- Подтверждение называет вкладки, новый прокси (без логина) и прокси, который он заменяет.
-- Настройки прокси по-прежнему меняет только пользователь. Агент меняет лишь прокси вкладок своего
-  чата и только до тех пор, пока живут их cookies.
+- Temporary proxy credentials stay in memory. Tool results, prompts, traces,
+  Playwright exports and logs redact credentials. Proxy addresses with embedded
+  credentials are rejected. A password typed into chat remains in chat history.
+- Traces redact `password` fields and credentials embedded in URLs across all tools.
+- Approval prompts identify the affected tabs, the proposed proxy and the proxy it
+  replaces, without exposing credentials.
+- Only the user can change persistent proxy settings.
 
 ## [1.10.0] — 2026-12-11
 
-### Добавлено
+### Added
 
-- Прокси для вкладок браузера: один на все вкладки плагина, задаётся в группе «Прокси» страницы
-  настроек.
-  - `proxyMode`: `system` — системные настройки прокси, как раньше; `direct` — без прокси, даже
-    если он задан в системе; `server` — свой прокси из `proxyServer`.
-  - `proxyServer`: `socks5://`, `socks4://`, `http://` или `https://` с хостом и портом. Без порта
-    берётся 1080 для SOCKS, 80 и 443 для http(s). SOCKS5 сам разрешает имена сайтов.
-  - `proxyBypass`: до 64 сайтов в обход прокси (`example.com`, `*.example.com`, `10.0.0.0/8`,
-    `<local>`). localhost и 127.0.0.1 всегда идут напрямую.
-  - `proxyUsername` и пароль. Пароль вводится в отдельное поле страницы настроек («Сохранить
-    пароль», «Удалить») и хранится в хранилище секретов DSH под именем
-    `DSH_BETTER_BROWSER_PROXY_PASSWORD`, а не в `cordis.patch.yml`. Подходит и переменная окружения с
-    тем же именем. Страница больше не показывает сохранённый пароль, агент его не видит.
-- Вход в HTTP(S)-прокси по логину: когда прокси спрашивает логин, его даёт главный процесс DSH.
-- Вход в SOCKS5 по логину через посредника. Chromium не умеет входить в SOCKS5 по логину, поэтому
-  хост плагина открывает случайный порт на 127.0.0.1 и сам подключается к вашему прокси с логином и
-  паролем. Посредник работает, только пока он нужен настройкам, и подключается только к заданному
-  прокси. Пока он работает, этим локальным портом могут пользоваться и другие программы компьютера.
-- Канал `dsh-desktop:browser-proxy` в патче DSH (уровень 3). Он ставит прокси на сессию арендованной
-  вкладки: системный, без прокси, один проверенный сервер с правилами обхода или «blocked» —
-  закрытый локальный порт, на котором падает любой запрос. Соединения сессии закрываются и входы в
-  прокси забываются только при изменении. Пароль HTTP(S)-прокси остаётся в главном процессе и уходит
-  только этому прокси (тот же хост и порт) и только на первый запрос входа в рамках запроса, поэтому
-  неверный пароль не отправляется по кругу. Остальные запросы входа, как и раньше, отклоняет
-  обработчик DSH. Пока задан сервер, WebRTC не отправляет UDP в обход прокси.
-- Вкладка ничего не загружает, пока на её сессии не стоит прокси из настроек. Если прокси нельзя
-  использовать (нет адреса или пароля, посредник не запустился, DSH отказал), сессия переводится в
-  «blocked»: вкладка показывает причину вместо страницы, а уже открытая страница остаётся с
-  уведомлением, потому что все её новые запросы падают. Без канала патча работает только системный
-  прокси. В других режимах вкладки ничего не загружают: открытая страница останавливается и
-  закрывается экраном с причиной, а «Назад», «Вперёд» и обновление не выполняются. После перезапуска
-  DSH вкладка ждёт хост плагина, если последний режим был не системный.
-- Новый прокси или пароль сразу применяется к открытым вкладкам.
-- Ошибка загрузки, пришедшая от прокси, называет прокси из настроек и последнюю ошибку посредника.
-  Когда прокси не даёт вкладке загрузиться, инструменты возвращают `PROXY_BLOCKED`.
-  `browser_session` `info` сообщает, через какой прокси идут вкладки, и что задаёт его пользователь.
+- Added a **Proxy** settings group for browser tabs. `proxyMode` supports `system`
+  (the previous behaviour), `direct` and `server`. `proxyServer` supports SOCKS4,
+  SOCKS5, HTTP and HTTPS with standard default ports. `proxyBypass` accepts up to
+  64 entries. Loopback traffic stays local.
+- Proxy authentication uses `proxyUsername` and a separate password field. Save and
+  delete the password in the DSH secret store, or supply it through
+  `DSH_BETTER_BROWSER_PROXY_PASSWORD`. The password is not stored in `cordis.patch.yml`
+  or displayed after saving.
+- DSH handles HTTP and HTTPS proxy authentication in the main process. Authenticated
+  SOCKS5 uses a temporary loopback relay because Chromium does not support that
+  authentication method directly. Other local programs can use the relay while it runs.
+- Level 3 of the optional DSH patch adds the `dsh-desktop:browser-proxy` channel for
+  leased sessions. Proxy changes close existing connections and clear cached proxy
+  authentication. Credentials are restricted to the configured server and are not
+  retried indefinitely. WebRTC respects the configured proxy policy.
+- Tabs wait for their proxy configuration before loading. If a required proxy cannot
+  be applied, the tab explains the problem and blocks network activity. Without the
+  patch, only the system proxy is supported. Reloaded windows wait for the host when
+  the last mode was not `system`.
+- Proxy and password changes apply to open tabs. Failed loads identify the configured
+  proxy and the latest relay error. Tools return `PROXY_BLOCKED` when the proxy prevents
+  a load. `browser_session` reports the effective settings.
 
-### Изменено
+### Changed
 
-- Версия протокола между хостом и окном — 3. Пока выбран прокси не `system`, окно старой версии,
-  которое не умеет ставить прокси на вкладки, не получает команд агента: инструменты отвечают
-  `CLIENT_OUTDATED` с просьбой перезапустить DSH.
-- Патч применяется только к DSH, где `lib/main.js` импортирует `createHash` из `node:crypto` и
-  `session` из `electron`. Иначе он ничего не меняет и сообщает, что версия не поддерживается.
+- Host/client protocol version 3. Older windows return `CLIENT_OUTDATED` while a
+  non-system proxy is selected.
+- The patch checks that the installed DSH build provides the expected `createHash`
+  and Electron `session` imports. Unsupported builds are left unchanged.
 
-### Безопасность
+### Security
 
-- Пароль и логин прокси не попадают в результаты инструментов, журналы и сообщения об ошибках.
-  Ошибки в `proxyServer` и `proxyUsername` не повторяют введённое значение: в адресе мог быть
-  пароль. Адрес прокси с логином и паролем внутри отклоняется с подсказкой, куда их перенести.
-- Правила обхода не могут отправить локальные адреса через прокси (`<-loopback>` отклоняется).
-- Настройки прокси меняет только пользователь: шаблон «Полный доступ» их не трогает, а инструменты
-  браузера не меняют.
+- Tool results, logs and validation errors omit proxy credentials. Addresses containing
+  credentials are rejected. Bypass rules cannot route loopback traffic through a proxy.
+- Security presets do not modify the user's proxy settings.
 
-### Проверено
+### Verified
 
-- Канал прокси прогнан в настоящем Electron 44.7 в скрытом окне с локальными HTTP-прокси (407 и
-  Basic) и SOCKS5-прокси с логином: вход в HTTP-прокси, в том числе для `https://` через CONNECT;
-  неверный пароль без повторов; SOCKS5 через посредника с удалённым разрешением имён; правила обхода;
-  «blocked» (`-130`); `direct`; политика WebRTC. Там же выяснилось, что `callback` события `login`
-  в Electron 44 одноразовый и бросает исключение при повторном вызове. Поэтому патч забирает
-  обработчики `login` вкладки себе и вызывает их сам, только если не ответил прокси.
+- Tested authenticated HTTP, HTTPS and SOCKS5, failed authentication, remote name
+  resolution, bypass rules, blocked and direct modes, and WebRTC policy in Electron 44.7
+  with local test servers. The patch accounts for Electron's single-use `login` callback.
 
 ## [1.9.0] — 2026-12-11
 
-### Изменено
+### Changed
 
-- `maxDownloadBytes` и `maxUploadBytes` принимают до 100 ГБ (107 374 182 400 байт), по умолчанию
-  обе по 32 МБ. Раньше скачивание было ограничено 32 МБ (по умолчанию 25 МБ), выгрузка — 100 МБ
-  (по умолчанию 10 МБ). Страница настроек подписывает большие значения в ГБ.
-- Скачивание идёт частями и пишется на диск по мере поступления. Страница читает ответ сервера
-  потоком, по 3 МБ за раз. Окно DSH передаёт каждый кусок хосту отдельным запросом, и хост дописывает
-  его в файл `.part` рядом с именем, занятым в самом начале. Ни страница, ни окно, ни хост не держат
-  файл целиком. Если сервер не сообщает размер, подтверждение говорит «размер неизвестен, не больше
-  …», а предел проверяется по ходу передачи. Неудачное или превысившее предел скачивание не
-  оставляет ни файла, ни занятого имени.
-- Выгрузка идёт частями. Хост открывает проверенный файл один раз, и окно читает его диапазонами
-  по 8 МБ, только с токеном, выданным этому окну. В страницу файл попадает кусками, и каждый кусок
-  хранит браузер, а не память скриптов страницы. Файл, подменённый между проверкой и выгрузкой,
-  отклоняется. Вкладка DSH держит данные в памяти, а Chromium хранит файлы такой вкладки в пределах
-  2 ГБ на всех. Поэтому выгрузка больше 2 ГБ за раз отклоняется сразу с понятной ошибкой, а
-  нехватка памяти посреди выгрузки — с `UPLOAD_FAILED`.
-- Во время передачи подпись вкладки показывает, сколько уже передано. Передача, в которой ничего
-  не движется 2 минуты, останавливается с `TIMEOUT`. Время на вызов инструмента растёт с пределом:
-  3 минуты плюс секунда на каждый мегабайт.
-- Части одного скачивания (подготовка, передача, освобождение) считаются одним действием в
-  `commandsPerMinute`.
-- Версия протокола между хостом и окном — 2. Окно старой версии получает понятную ошибку
-  `CLIENT_OUTDATED` с просьбой перезапустить DSH.
+- `maxDownloadBytes` and `maxUploadBytes` now default to 32 MiB and accept limits
+  up to 100 GiB (107,374,182,400 bytes). The previous defaults were 25 MiB and 10 MiB,
+  with limits of 32 MiB and 100 MiB respectively. Settings display large limits in GiB.
+- Downloads stream in 3 MiB chunks to a `.part` file. No layer needs the entire file
+  in memory. The approval prompt identifies unknown sizes, the limit is enforced during
+  the transfer, and failures release the reserved name and remove partial data.
+- Uploads read the validated file once in 8 MiB ranges. A replaced file is rejected.
+  Chromium's in-memory file limit still applies: uploads over 2 GiB at once are
+  rejected early, and memory exhaustion reports `UPLOAD_FAILED`.
+- The tab shows transfer progress. Two minutes without progress returns `TIMEOUT`.
+  The tool deadline grows with the configured size limit: three minutes plus one
+  second per MiB.
+- The stages of a download count as one action towards `commandsPerMinute`.
+- Host/client protocol version 2. Older windows return `CLIENT_OUTDATED` and request
+  a DSH restart.
 
 ## [1.8.1] — 2026-12-11
 
-### Исправлено
+### Fixed
 
-- Страница настроек в DSH писала «Серверная часть плагина не запущена», хотя плагин работал. Если
-  плагин установлен из папки (`link:`), Node ищет его зависимости рядом с этой папкой, а пакетов DSH
-  там нет. Поэтому схема настроек (`@deepseek-ai/schemastery`) не загружалась, и DSH не мог ни
-  показать настройки, ни проверить их правки. Теперь пакеты, которые даёт DSH, при неудаче обычного
-  импорта берутся у самого DSH, рядом с входным скриптом его хоста, то есть те же копии, что у
-  встроенных плагинов. Так же загружается `@deepseek-ai/dsh-error`, поэтому ошибки инструментов
-  снова приходят с кодом как `HarnessError`. Если схема всё же не загрузилась, хост пишет об этом в
-  журнал, а страница называет обе возможные причины.
-- На странице плагина вместо всего README теперь короткое описание и одна картинка, а настройки
-  видны сразу под ними. Описание на русском и английском лежит в `locale/ru.json` и
-  `locale/en.json`, картинка без текста — в `docs/` (`DETAIL.md`, `DETAIL.ru.md`, `preview.svg`).
+- Linked installations could report that the plugin backend was not running even
+  though the plugin was active. If a local import fails, the plugin now resolves
+  `@deepseek-ai/schemastery` and `@deepseek-ai/dsh-error` from the DSH host. Settings
+  can load and validate again, and tool failures retain their `HarnessError` codes.
+  Schema failures are logged and explained on the settings page.
+- The plugin page no longer displayed the entire README above settings. Added short
+  descriptions in `locale/en.json` and `locale/ru.json`, localised detail documents
+  in `docs/` and a shared illustration.
 
-### Изменено
+### Changed
 
-- `@deepseek-ai/schemastery` объявлен необязательной peer-зависимостью: его даёт DSH, а `npm install`
-  в папке плагина его не скачивает.
+- Declared `@deepseek-ai/schemastery` as an optional peer dependency so DSH supplies
+  its own copy and a local install does not fetch another.
 
 ## [1.8.0] — 2026-12-11
 
-### Добавлено
+### Added
 
-- Страница настроек в самом DSH: Плагины → dsh-better-browser. Её же открывают «⋯» → «Настройки
-  браузера…» во вкладке и «Configure» в строке `better-browser`. Все настройки собраны по группам
-  (разрешения, каналы чтения, сайты, сессии и вкладки, вид, лимиты) и проверяются при вводе по тем
-  же правилам, что у плагина. Правки копятся, «Сохранить» записывает их разом, «Отменить» и уход со
-  страницы сбрасывают. Точка отмечает поле, которое отличается от значения по умолчанию, кнопка
-  рядом возвращает его. Страница работает в любом клиенте DSH, в том числе там, где вкладки браузера
-  нет.
-- Шаблоны безопасности (`securityPreset`).
-  - «Стандартный» — прежние защиты: рискованные действия, JavaScript, поля паролей, выгрузка,
-    скачивание и сохранённые входы спрашивают пользователя, дополнительные каналы чтения выключены.
-  - «Полный доступ» — разрешено всё: действия, ввод паролей, выгрузка из любой папки, скачивание,
-    сохранение и загрузка входов и JavaScript без вопросов, захват сети с телами, связь всплывающих
-    окон без вопроса, все каналы патча DSH включены.
-  - Полный доступ включается только после подтверждения риска с галочкой «Я понимаю риски»;
-    возврат к «Стандартному» ничего не спрашивает. При полном доступе поля разрешений заблокированы
-    и показывают значения шаблона, а свои значения пользователя сохраняются и возвращаются со
-    «Стандартным». Во вкладке рядом с адресной строкой в это время видна кнопка с открытым замком.
-  - Если при «Стандартном» какие-то разрешения изменены, страница их перечисляет и предлагает
-    «Вернуть стандартные разрешения».
-  - И при полном доступе действуют списки сайтов и лимиты, файлы с ключами и паролями не
-    выгружаются, пароли не доходят до агента, содержимое страниц остаётся недоверенным, записи и
-    трассы маскируются, а патч DSH пропускает только команды из своего белого списка.
-- `storageState: allow` сохраняет и загружает входы без вопроса, `uploadRoots: ['*']` разрешает
-  выгрузку из любой папки (файлы с ключами и паролями по-прежнему отклоняются).
-- `browser_session` `info` сообщает агенту шаблон безопасности и режимы выгрузки, полей паролей и
-  сохранённых входов.
+- Added a dedicated settings page under **Plugins → dsh-better-browser**, also available
+  from **More → Browser settings** and **Configure**. It works in DSH clients without
+  browser tabs. Fields validate as you type, show deviations from defaults and can be
+  reset individually. Save applies pending edits together. Cancel or leaving discards them.
+- Added `securityPreset`:
+  - **Default** keeps approval prompts for sensitive actions, JavaScript, password fields,
+    file transfers and saved sign-ins. Additional data sources are off.
+  - **Full access** enables additional data sources and relaxes prompts. It requires
+    explicit acknowledgement of the risks. An open lock appears by the address bar.
+  - Preset-controlled fields are locked while **Full access** is active. Switching back
+    restores your custom choices. **Default** lists changed permissions and offers to
+    restore the defaults.
+  - Site rules, limits, sensitive-file exclusions, redaction, untrusted-content labels
+    and the patch's command restrictions still apply under both presets.
+- Added explicit permission choices for saved sign-ins and upload locations. Sensitive
+  files remain excluded.
+- `browser_session` reports the current preset and policies for uploads, password
+  fields and saved sign-ins.
 
-### Изменено
+### Changed
 
-- Все настройки применяются без перезапуска DSH и без перезагрузки плагина. Инструменты, которых
-  касается правка, регистрируются заново: в режиме `read` пропадают инструменты действий, новый
-  `toolPrefix` переименовывает инструменты и навык, описания следуют за `allowEvaluate`, `uploads`,
-  `downloads`, `storageState` и шаблоном. Окна получают новые настройки сразу, не дожидаясь
-  следующего опроса.
-- Автоматическую страницу настроек DSH для плагина заменяет его собственная.
-- Навык: настройки принадлежат пользователю. Агент не меняет их сам, в том числе через файлы
-  профиля, не предлагает полный доступ, чтобы обойти вопрос или отказ, а при полном доступе сам
-  останавливается и спрашивает в чате перед оплатой, удалением, публикацией и отправкой от имени
-  пользователя.
+- Settings take effect immediately, without restarting DSH or reloading the plugin.
+  Changing `read` mode, `toolPrefix` or permissions updates tool registration, the skill
+  and tool descriptions. Open windows receive updates without waiting for a poll.
+- The custom settings page replaces DSH's generated form.
+- The skill reserves settings changes for the user. The agent must not change profile
+  files or suggest broader access to avoid a refusal. Payments, deletions, publication
+  and sending on the user's behalf still require confirmation in chat.
 
 ## [1.7.0] — 2026-12-10
 
-### Добавлено
+### Added
 
-- Прогон теста Playwright в других браузерах. `playwright.config.ts`, который пишет `browser_trace`,
-  сохраняет `results.json` в папку трассы. Агент запускает тест в терминале
-  (`npx playwright test --config "<папка>/playwright.config.ts"`, с `--project=firefox`, `webkit`,
-  `mobile-chrome`, `mobile-safari` или `tablet` для одного движка или устройства), а
-  `browser_trace` `results` читает, что прошло и что упало в каждом проекте, с ошибками и
-  скриншотами падений. Так проверяются браузеры, которых в DSH нет.
-- Сценарий, записанный пользователем, превращается в тест Playwright. `browser_user_selections`
-  `action: "playwright"` пишет запись (`flow-recording`) как тест: каждый клик, введённый текст,
-  выбор и клавиша нацелены локатором, который страница давала элементу в момент действия
-  пользователя, а адреса, к которым вели шаги, становятся проверками. Пароли и номера карт тест
-  берёт из переменных окружения.
-- Разрешения и буфер обмена в `browser_emulate`, без патча. `permissions` отвечает на запросы
-  страницы, которые DSH иначе отклоняет: `notifications`, `camera` (синтетическая картинка),
-  `microphone` (тихий тон) и `clipboard` — `granted`, `denied` или `prompt` (пользователь закрыл
-  вопрос); `navigator.permissions.query` отвечает так же. `clipboard` кладёт текст в эмулированный
-  буфер, который страница читает и перезаписывает.
-- WebSocket.
-  - Новый инструмент `browser_websocket`: список сокетов страницы, их сообщения (`messages`,
-    `search`), сообщение странице как будто от сервера (`send`) и закрытие сокета (`close`; у
-    подменённого — с любым кодом, 1006 означает обрыв). Отправка в сокет, на который отвечает
-    настоящий сервер, спрашивает пользователя, как `browser_evaluate`; в режиме `read` `send` и
-    `close` запрещены.
-  - `browser_mock` с `websocket` отвечает на подключения вместо сервера: приветственные сообщения
-    (`greeting`), ответы на сообщения страницы (`replies`), `echo`, отказ (`refuse`), разрыв через
-    заданное время (`closeAfterMs`, `closeCode`), выбор подпротокола.
-  - `browser_network_requests` показывает сокеты с состоянием и числом сообщений. При
-    `networkCapture: bodies` сохраняются тексты сообщений и тела запросов fetch/XHR/beacon, с
-    маскировкой паролей и токенов.
-  - С патчем ранний скрипт `sockets` придерживает сокеты, открытые до запуска рантайма, так что
-    журнал и подмены действуют с первого подключения.
-- axe-core в `browser_audit`. Доступность проверяет [axe-core](https://github.com/dequelabs/axe-core) —
-  движок Lighthouse и axe DevTools, который загружается в страницу только на время проверки.
-  - Проверяются WCAG 2.0–2.2 A и AA и лучшие практики. У каждой проблемы указаны id правила,
-    влияние и критерий WCAG, а в JSON-отчёте — ссылка на справку.
-  - Проблемы critical и serious считаются ошибками. Правила, которые axe-core не может решить сам
-    (текст поверх картинки), перечисляются для проверки глазами.
-  - `a11yEngine: "built-in"` запускает прежние встроенные проверки. Они же работают, если axe-core
-    не установлен или не запустился.
-- Всплывающие окна входа (OAuth). Окно из `window.open` открывается вкладкой чата и связано со своей
-  страницей, как в браузере.
-  - У страницы есть ручка окна: `closed`, `close()`, `postMessage` и адрес, пока он того же
-    источника. У вкладки есть `window.opener`, а `browser_tabs` `list` помечает её `[popup of t1]`.
-  - Сообщения между разными источниками ждут, пока пользователь один раз разрешит пару в чате.
-  - Настройка `popupLink`: `ask` (по умолчанию), `always` или `off` (как раньше, `null`).
-  - С патчем ранний скрипт `opener` даёт окну `window.opener` с первого скрипта.
-- Сохранение входа. `browser_session` `save_state` пишет куки и localStorage сайтов в
-  `.dsh/browser/state/<name>.json` проекта в формате `storageState` Playwright, а `load_state`
-  возвращает их: открытые вкладки этих сайтов перезагружаются уже с входом.
-  - Оба действия спрашивают пользователя (настройка `storageState`: `ask` или `never`). Модель видит
-    только количества и хосты, никогда значения.
-  - Файлы не попадают в git (`.gitignore`), ограничены 10 МБ и проверяются перед загрузкой.
-    Загрузка запрещена в режиме `read`.
-  - Тот же файл подходит тесту Playwright: `test.use({ storageState })`.
-- Покрытие JavaScript. `browser_profile` с `coverage: "start"` (с `reload: true` — вместе с загрузкой
-  страницы) и затем `"stop"` возвращает по каждому скрипту байты, которые выполнялись и которые нет,
-  и крупнейшие невыполненные функции.
-- Поиск утечек памяти. Агент вызывает `browser_profile` с `memory: "start"`, повторяет
-  подозрительное действие и вызывает `memory: "stop"`. После сборки мусора инструмент показывает,
-  как выросли куча JS, число DOM-узлов и слушателей событий, и какие функции выделили удерживаемую
-  память, с цепочкой вызовов.
-  - Видны только имена функций, адреса скриптов и размеры, никогда содержимое памяти. Выделения
-    самого браузера и рантайма плагина только суммируются.
-  - Нужна настройка `memoryProfiling` (по умолчанию выключена). Снимки кучи патч не пропускает.
-- Client Hints эмулированных устройств (с патчем). Телефон или планшет передаёт свои платформу,
-  модель и признак мобильности вместе с User-Agent, и они согласованы. Устройства Safari, как и сам
-  Safari, брендов не передают.
-- Закрытые shadow-корни (с патчем). Ранний скрипт `shadow` запоминает их, и снимок, ссылки,
-  селекторы и встроенный аудит видят их содержимое, как DevTools.
-- Настоящий HTML5 drag-and-drop (с патчем). `browser_drag` делает настоящее перетаскивание браузера
-  вместо эмуляции событий. В конце бросается только то, что положила сама страница: никаких файлов и
-  данных извне.
-- Каналы патча, которые читают и подменяют больше. Каждый работает только при своей настройке, все
-  по умолчанию выключены.
-  - `httpOnlyCookies`: `browser_storage` и сохранённые входы работают с самим хранилищем кук
-    вкладки, включая HttpOnly, с доменом, путём, сроком и флагами; `set` может создать
-    HttpOnly-куку. Значения, как и раньше, — только с подтверждения.
-  - `fullNetwork`: `browser_network_requests` берёт журнал из браузера. В нём все запросы вкладки,
-    её фреймов других сайтов и воркеров (документы, скрипты, стили, картинки, шрифты, запросы к
-    другим сайтам), у каждого — id, причина отказа (CORS, блокировка, отмена), перенаправления и
-    кеш. `id` показывает один запрос целиком: тайминги, инициатора, все заголовки, тела запроса и
-    ответа любого типа (`offset` листает длинное тело). Значения `Cookie`, `Set-Cookie`,
-    `Authorization` и `Proxy-Authorization` не покидают главный процесс DSH.
-  - `fullMocks`: правила `browser_mock` с `types` (`document`, `script`, `stylesheet`, `image`,
-    `font`, `media`, `manifest`, `other`) отвечают на загрузки страниц, фреймов, скриптов, стилей,
-    картинок, шрифтов и медиа или блокируют их прямо в браузере. Тело бывает текстовым или
-    `base64`. При любом сбое запрос уходит без изменений.
-  - `crossSiteFrames`: снимок показывает содержимое фреймов других сайтов (платёжных и входных
-    виджетов, встроенных форм) до трёх уровней вложенности и до десяти фреймов. Их элементы
-    получают ссылки вида `f1e3` для `browser_click`, `browser_hover` и `browser_type`. Пароли,
-    номера карт и одноразовые коды маскируются внутри фрейма. Читаются только фреймы сайтов,
-    разрешённых политикой, а ввод во фрейм спрашивает пользователя. В тесте Playwright такие шаги
-    находят элемент внутри фрейма (`frameLocator`), а введённый текст берут из `E2E_*`. Новые
-    ошибки: `FRAME_REF` (ссылку фрейма передали другому инструменту) и `FRAMES_UNREACHABLE`
-    (настройка выключена или патч старый).
-- `browser_session` `info` сообщает о новых каналах патча и значениях их настроек и перечисляет
-  сохранённые входы.
+- Playwright exports now write `results.json` in the trace directory when a test runs.
+  `browser_trace` can read the per-project results, errors and failure screenshots for
+  desktop engines and mobile or tablet profiles.
+- `browser_user_selections` can export a recorded `flow-recording` as a Playwright test.
+  It uses the locators captured at interaction time and checks the resulting URLs.
+  Sensitive fields use environment variables.
+- `browser_emulate` can simulate notification, camera, microphone and clipboard permissions
+  without the patch. Camera and microphone data are synthetic. The simulated clipboard
+  is separate from the system clipboard.
+- Added WebSocket testing:
+  - `browser_websocket` lists connections, searches messages and controls test traffic.
+    Live connections require approval for message injection. Read-only mode forbids
+    sending and closing.
+  - `browser_mock` can simulate greetings, replies, echoes, refusals, timed disconnects
+    and subprotocol selection.
+  - `browser_network_requests` includes connection state and message counts. Body
+    capture includes redacted messages and fetch, XHR and beacon request bodies.
+  - The optional early script covers connections opened before the page runtime starts.
+- `browser_audit` uses [axe-core](https://github.com/dequelabs/axe-core) for WCAG 2.0–2.2
+  A and AA checks and best practices. Findings include rule IDs, impact, criteria and
+  help links. Critical and serious findings count as errors. The report lists checks
+  that need human review. Built-in checks remain available as a choice and fallback.
+- Sign-in popups open as tabs linked to their opener. The plugin supports close state,
+  messaging and same-origin location access. `browser_tabs` identifies the parent.
+  `popupLink` defaults to `ask` for cross-origin communication. The optional patch
+  can establish the opener before the first page script.
+- Added user-approved saving and restoring of browser state with Playwright-compatible
+  files. The model receives counts and hostnames, not stored values. Files are excluded
+  from Git, limited to 10 MiB and validated before loading. Read-only mode cannot load state.
+- `browser_profile` reports JavaScript coverage by script and the largest unused
+  functions. Optional memory profiling reports changes in heap size, DOM nodes,
+  listeners and allocation stacks without exposing heap contents or snapshots.
+- The optional DSH patch adds consistent mobile Client Hints, support for closed shadow
+  roots and native HTML5 drag and drop using only data provided by the page.
+- Added four opt-in capabilities, all disabled by default:
+  - `httpOnlyCookies` extends the browser's cookie metadata and state handling.
+    Access to values still requires approval.
+  - `fullNetwork` includes browser-level requests from frames and workers, redirects,
+    cache information, failure reasons, timings and initiators. Authentication and
+    cookie headers stay in the main process.
+  - `fullMocks` extends test responses to documents, frames, scripts, stylesheets,
+    images, fonts and media. Failed rules leave the original request unchanged.
+  - `crossSiteFrames` includes permitted embedded documents in snapshots, up to three
+    levels and ten frames. Sensitive fields are masked, input requires approval,
+    and exports use frame locators and environment variables. Added `FRAME_REF` and
+    `FRAMES_UNREACHABLE` diagnostics.
+- `browser_session` reports the new channels, their settings and saved state names.
 
-### Изменено
+### Changed
 
-- Патч DSH обновлён до уровня 2. В нём появились каналы drag, cookies, network, fetch и frames.
-  Канал профилирования получил покрытие и выборку памяти, эмуляция — Client Hints, ранний канал —
-  скрипты `sockets`, `shadow` и `opener`.
-  - Каждый канал — фиксированный белый список команд DevTools с проверкой всех полей. Снимки кучи,
-    `Tracing`, `Debugger`, произвольный `Runtime.evaluate` и порт отладки по-прежнему недоступны.
-  - После обновления плагина `npm run dsh:status` сообщит, что установлен старый патч. Полностью
-    закройте DSH (трей → Quit) и выполните `npm run dsh:patch`.
-  - Со старым патчем плагин работает как в 1.6, а новые возможности отвечают, что им нужен патч
-    плагина 1.7.
-- Инструментов теперь 44, в режиме `read` — 32.
-- У плагина появилась зависимость `axe-core` (MPL-2.0). После копирования папки плагина выполните в
-  ней `npm install --omit=dev`.
-- `networkCapture`: `headers` вместе с `fullNetwork` добавляет заголовки запросов, а `bodies` хранит
-  ещё тела запросов и тексты сообщений WebSocket, с маскировкой секретов.
-- e2e-тесты проходят через настоящие обработчики патча (ввод, профилирование, эмуляция, ранние
-  скрипты, drag, cookies, network, fetch, frames) на DevTools-сессии страницы.
-- Версия рантайма страницы — `1.7.0+1`.
+- Level 2 of the DSH patch adds dedicated channels for drag, cookies, networking, test
+  responses and frames. Profiling adds coverage and memory sampling. Emulation adds Client
+  Hints. Early scripts cover sockets, shadow roots and opener linkage.
+- Each channel validates a fixed set of commands and fields. Heap snapshots, tracing,
+  debugging, arbitrary code execution and a debugging port remain unavailable through
+  the patch.
+- `npm run dsh:status` identifies an older patch. Updating it requires a full DSH exit.
+  An older patch retains 1.6 functionality and reports which new features require 1.7.
+- The plugin now provides 44 tools, 32 in `read` mode. Added `axe-core` (MPL-2.0) as
+  a runtime dependency.
+- With `fullNetwork`, `networkCapture: headers` also includes request headers.
+  Body capture includes redacted request bodies and WebSocket messages.
+- End-to-end tests now exercise the actual patch handlers against a browser test page.
+  Page runtime: `1.7.0+1`.
 
-### Исправлено
+### Fixed
 
-- Вывод `browser_network_requests` (адреса, заголовки и тела) и списки функций `browser_profile`
-  приходили модели без пометки. Теперь они, как и остальной текст страницы, обёрнуты в
-  `<page-content trust="untrusted">`.
+- Network reports and profiling function lists now carry the same
+  `<page-content trust="untrusted">` label as other page content.
 
 ## [1.6.0] — 2026-12-10
 
-### Добавлено
+### Added
 
-- Экспорт трассы в тест Playwright. `browser_trace` `stop` с `playwright: true` пишет в папку трассы
-  `test.spec.ts` и `playwright.config.ts` с проектами для Chrome, Firefox и Safari на компьютере,
-  для телефона каждого вида и для планшета. Каждый элемент находится так, как страница предлагала
-  его в момент действия агента. Порядок выбора такой: тестовый id (`data-testid` и похожие атрибуты),
-  роль и имя, подпись, placeholder, alt, title, текст; при неоднозначности — `exact` и `nth`,
-  в крайнем случае CSS. Фреймы проходятся через `frameLocator`, теневой DOM — насквозь. Для проверки
-  текста локатор не строится по самому этому тексту.
-  - Проверки `browser_expect` становятся `expect`, подмены — обработчиками `page.route`, диалоги —
-    `page.once('dialog')`, всплывающие окна — `waitForEvent('popup')`, эмуляция — настройками
-    страницы и контекста, профили — отдельными контекстами.
-  - Ожидания запросов и сообщений консоли считают, как в плагине, с последнего действия во вкладке,
-    упавшие запросы — с загрузки текущей страницы.
-  - Шаги без аналога в Playwright (`browser_evaluate`, изменение хранилища, свайпы, загрузки)
-    остаются комментариями.
-  - Текст, введённый в поля паролей и карт, а также во фреймы других сайтов, в тест не попадает:
-    тест берёт его из переменных окружения `E2E_*`, а вывод инструмента их перечисляет.
-  - Данные страницы попадают в код только строками в кавычках и однострочными комментариями.
-  - Аргументы шагов для экспорта хранятся только в памяти и только пока идёт запись.
-- `browser_audit` — проверка до десяти страниц на нескольких устройствах за один вызов (по умолчанию
-  компьютер, планшет и телефон). Для каждой пары «страница × устройство» инструмент сообщает
-  с селекторами:
-  - вёрстку: горизонтальную прокрутку и элементы, которые её вызывают, обрезанный и вылезающий
-    текст, перекрытые элементы управления, мелкие цели касания, битые картинки, мета-тег viewport
-    и мелкий текст на сенсорных устройствах;
-  - доступность: элементы без имени, картинки без alt, контраст ниже WCAG AA, повторяющиеся id,
-    пропуски в заголовках, язык и заголовок страницы, фокусируемые элементы внутри `aria-hidden`,
-    положительный `tabindex`, запрет масштабирования;
-  - ошибки консоли и упавшие запросы при загрузке.
+- `browser_trace` can export a stopped trace to `test.spec.ts` and `playwright.config.ts`
+  for desktop browsers, phones and tablets.
+  - Locators use the page state at the time of the action, preferring test IDs, roles,
+    labels and other accessible attributes over CSS. Frame locators and shadow DOM
+    are supported. Text assertions do not locate an element by the text under test.
+  - Assertions, mock responses, dialogs, popups, emulation and profiles translate to
+    Playwright equivalents. Network and console checks retain the plugin's time windows.
+  - Steps without an equivalent remain comments. Sensitive input becomes `E2E_*`
+    references. Page data appears only in quoted strings or single-line comments.
+    Export arguments stay in memory only while recording.
+- `browser_audit` checks up to ten pages across multiple devices, defaulting to desktop,
+  tablet and phone. Reports include selectors for layout problems, clipped text, covered
+  controls, small touch targets, broken images, accessibility issues, console errors
+  and failed requests.
+  - The result includes a contact sheet by page and device, individual screenshots and
+    a JSON report. Optional baselines use the same comparison as `browser_visual`.
+    The original device and page are restored after the audit.
+  - The plugin now provides 43 tools, 31 in `read` mode.
+- With the optional patch, phone and tablet emulation uses a mobile viewport, touch
+  events, overlay scrollbars and a coarse pointer. The page scales to fit the panel.
+  Screenshots report `cssScale` for coordinate conversion. If native emulation is
+  unavailable, the plugin explains the fallback.
+- The optional early-script channel applies mocks and simulated geolocation from the
+  start of navigation. Fixed scripts wait up to 15 seconds for the runtime, then let
+  requests proceed normally. `browser_session` reports channel availability.
 
-  К результату прикладывается сводная картинка всех экранов (строки — страницы, столбцы — устройства,
-  цвет рамки — худшая проблема), на диске остаются скриншоты и JSON-отчёт. С `baseline` каждый экран
-  сохраняется как эталон или сравнивается с ним, как в `browser_visual`. После проверки вкладка
-  возвращается к своему устройству и странице. Инструментов теперь 43, в режиме `read` — 31.
-- Настоящее сенсорное устройство (с патчем DSH). Телефон или планшет из `browser_emulate` теперь
-  для страницы настоящее сенсорное устройство, как в панели устройств DevTools: собственный размер
-  вьюпорта, мета-тег viewport, накладные полосы прокрутки, «грубый» указатель без hover и события
-  касаний.
-  - Страница рисуется уменьшенной, чтобы поместиться в панель. Клики, касания и свайпы
-    пересчитываются с учётом масштаба, а результат скриншота сообщает `cssScale`, чтобы перевести
-    точки картинки в точки страницы.
-  - Если вкладка отказывает, остаётся прежний вид: увеличенный рабочий стол с событиями касаний,
-    и всплывающее сообщение говорит об этом. Старый патч об этом не спрашивается.
-- Ранний канал патча DSH: подмены `browser_mock` и эмулированная геопозиция действуют с первого
-  запроса страницы.
-  - Два фиксированных скрипта из патча (`network`, `geolocation`) придерживают ранние fetch/XHR
-    и запросы позиции, пока не запустится рантайм плагина. Если рантайм не пришёл за 15 секунд,
-    они всё отпускают без изменений.
-  - Окно только включает и выключает скрипты для вкладки и не может передать свой код. Плагин
-    включает их, лишь пока есть подмены или эмулированная позиция.
-  - `browser_session` `info` сообщает, установлен ли этот канал.
+### Changed
 
-### Изменено
+- Updated the DSH patch for mobile emulation and early scripts. `npm run dsh:status`
+  reports outdated installations. Page runtime: `1.6.0+1`.
 
-- Патч DSH обновлён: в нём появились мобильная эмуляция и ранний канал. После обновления плагина
-  `npm run dsh:status` сообщит, что установлен старый патч. Полностью закройте DSH (трей → Quit)
-  и выполните `npm run dsh:patch`.
-- Версия рантайма страницы — `1.6.0+1`.
+### Fixed
 
-### Исправлено
-
-- Две трассы, начатые в одну и ту же секунду, писали в одну папку, и их файлы перемешивались.
-  Теперь вторая получает папку с суффиксом `-2`.
+- Traces started within the same second now use separate directories. A numeric suffix
+  prevents files from different traces from mixing.
 
 ## [1.5.1] — 2026-12-09
 
-### Исправлено
+### Fixed
 
-- `browser_expect`: описание обещало, что `equals` для `count`, `consoleErrors` и `failedRequests` —
-  число, а схема принимала только строку, и `{"what": "consoleErrors", "equals": 0}` получал
-  `INVALID_ARGS`. Теперь `equals` принимает текст, число или `true`/`false`; для проверок «да/нет»
-  (`checked`, `visible` и других) `false` означает противоположное состояние.
+- `browser_expect` accepts text, numbers and booleans for `equals`. Numeric counts,
+  including zero, no longer fail validation. A boolean `false` checks the opposite state.
 
-### Добавлено
+### Added
 
-- `browser_expect` понимает краткую запись, которой модели пользуются сами: проверка «да/нет» или
-  количество как ключ — `{"ref": "e5", "checked": true}`, `{"selector": "#panel", "visible": false}`,
-  `{"selector": "li", "count": 3}`. Несколько ключей в одной проверке дают несколько проверок;
-  противоречие («отмечен» и «не отмечен» сразу) отклоняется с понятной ошибкой.
+- `browser_expect` accepts shorthand checks such as `{"ref":"e5","checked":true}` and
+  `{"selector":"li","count":3}`. Multiple checks can share a target. Conflicting
+  conditions return an explanatory error.
 
-### Изменено
+### Changed
 
-- Ошибка о неизвестном параметре перечисляет параметры, которые инструмент принимает: например,
-  `args.type is not a known parameter; known parameters: tabId, ignoreCache, screenshotAfter`.
-  Для элементов одного массива список выводится один раз.
-- `browser_get_content` принимает `maxChars` от 100 (было от 500).
-- К результату каждого клика, ввода и нажатия больше не дописывается длинная фраза про DevTools-ввод
-  с советом проверять результат скриншотом. Пометка осталась только для фрейма другого сайта, где
-  страница не может подтвердить доставку: `sent into the frame from <сайт>`.
-- Версия рантайма страницы — `1.5.1+1`.
+- Unknown-parameter errors list valid names only once for an array of similar items.
+- `browser_get_content` now accepts `maxChars` as low as 100, down from 500.
+- Removed repetitive input delivery advice. A delivery note remains when a frame
+  cannot confirm receipt. Page runtime: `1.5.1+1`.
 
 ## [1.5.0] — 2026-12-09
 
-### Добавлено
+### Added
 
-- `browser_expect` — проверки состояния страницы в духе assertions Playwright. Проверки элемента
-  (по `ref` или селектору): visible, hidden, enabled, disabled, checked, unchecked, focused, editable,
-  inViewport, text, value, attribute, css, count. Проверки страницы: url, title, text, `consoleErrors`
-  и `failedRequests` (по умолчанию ни одной ошибки). Сравнение через equals, contains, matches
-  (регулярное выражение) или min/max для чисел; `not` инвертирует проверку. Инструмент повторяет
-  проверки, пока все не пройдут или не выйдет `timeoutMs` (по умолчанию 5 с, `0` — проверить один
-  раз), и отвечает PASS или FAIL с фактическим значением. Страницу не трогает и работает, пока
-  вкладка у пользователя.
-- `browser_wait_for`: новые условия — запрос завершился (`request`) или упал (`requestFailed`),
-  в консоли появилась ошибка (`consoleError`, `consoleText`), пользователь вернул вкладку
-  (`resumed`).
-- `browser_mock` — подмена ответов и блокировка запросов страницы через fetch, XMLHttpRequest и
-  sendBeacon по шаблону URL и методу: статус, тело (JSON или текст), заголовки, задержка, число
-  срабатываний (`times`) или `block: true` (сетевая ошибка). Помогает проверить состояния ошибок,
-  пустые и огромные списки, медленные и упавшие API без изменений на сервере. Правила принадлежат
-  вкладке и переживают перезагрузки, до 30 правил на вкладку. Пока правила есть, над вкладкой висит
-  баннер с кнопкой «Убрать». Добавление правила спрашивает пользователя, как `browser_evaluate`.
-  `browser_network_requests` помечает подменённые запросы `[mock id]`.
-- `browser_visual` — визуальная регрессия. `save` сохраняет эталон вьюпорта, элемента, области или
-  всей страницы под именем в `.dsh/browser/baselines` проекта; `compare` снимает то же самое ещё раз и
-  сравнивает попиксельно: доля изменённых пикселей, изменённые области и картинка-дифф (изменения
-  красным поверх бледной текущей страницы). Порог отличия пикселя `threshold` (по умолчанию 0.1),
-  допустимая доля изменений `maxDiffRatio` (по умолчанию 0). Маски закрашивают розовым часы,
-  рекламу, аватары и другое, что меняется само. На время снимка CSS-анимации и переходы
-  доводятся до конца, бесконечные останавливаются, каретка скрывается. `list` и `delete` управляют
-  эталонами.
-- `browser_trace` — трасса работы агента для пользователя. После `start` каждый вызов `browser_*`
-  сохраняется с аргументами, результатом, длительностью и картинкой страницы после каждого шага,
-  который её меняет; браузер собирает сообщения консоли, загрузки страниц, запросы fetch/XHR и
-  диалоги. `video: true` дополнительно пишет видео активной вкладки, пока окно DSH на экране. `stop`
-  записывает в `.dsh/browser/traces` проекта `index.html` (открывается в любом браузере),
-  `trace.json`, картинки шагов и `video.webm`. Набранный текст, ответы на prompt и значения хранилища
-  остаются только длиной, результаты `browser_evaluate` и значения `browser_storage` не сохраняются.
-  Просмотрщик — самодостаточная страница со строгой CSP, текст страницы в нём выводится как текст.
-  Трасса хранит до 500 шагов и сама останавливается через 15 минут.
-- `browser_download` — сохранение файла, который предлагает страница, в `.dsh/browser/downloads`
-  проекта. DSH блокирует собственные загрузки браузера, поэтому файл забирается внутри страницы:
-  последняя начатая загрузка (по умолчанию), ссылка, картинка, видео, аудио, `<canvas>` (как PNG)
-  или `url` на том же сайте. Существующий файл не заменяется. Новые настройки `downloads` (`ask` по
-  умолчанию, `allow`, `never`) и `maxDownloadBytes` (25 МиБ, не больше 32 МиБ).
-- `browser_storage` — cookies, доступные из JavaScript, localStorage и sessionStorage сайта. `list`
-  показывает только имена и размеры; `get`, `set` и `delete` спрашивают пользователя, как
-  `browser_evaluate`, потому что в значениях часто лежат токены входа. В режиме `read` значения
-  менять нельзя.
-- Именованные профили: `profile` у `browser_navigate` и у `browser_tabs` `new` открывает вкладку со
-  своими cookies и хранилищем. Агент может быть залогинен двумя пользователями сразу; вкладки,
-  открытые из профиля, наследуют его, и профиль сохраняется при перезапуске.
-- Селекторы во всех инструментах: XPath (префикс `xpath=` или ведущий `//`) и шаги `host >>> inner`
-  внутрь shadow root или фрейма того же сайта.
-- `browser_find`: общее число совпадений `total` (чтобы считать элементы) и `attributes` — значения
-  атрибутов каждого совпадения, включая живые `value` и `checked`. Значение поля пароля не
-  возвращается.
-- `browser_session` `info` показывает, какие каналы патча DSH установлены и какие настройки
-  формируют инструменты (подтверждения, JavaScript, загрузки, захват сети).
-- Настройка `evaluateHosts`: сайты, где `browser_evaluate`, `browser_mock` и значения
-  `browser_storage` работают без вопроса при `allowEvaluate: ask` (например, `<local>` для своего
-  dev-сервера).
-- Пауза. Пока вкладка у пользователя, агент может тихо читать её (снимок, поиск, проверки,
-  консоль, сеть, скриншот вьюпорта), не забирая вкладку и не включая блокировку; действия
-  по-прежнему получают `USER_PAUSED`. `browser_wait_for` `resumed: true` ждёт, пока пользователь
-  вернёт вкладку. Кнопка «Работаем вместе» на оверлее снимает блокировку до конца хода, а агент
-  продолжает работать.
-- Эмуляция окружения страницы в `browser_emulate`: цветовая схема (`colorScheme`), уменьшение
-  анимации (`reducedMotion`), принудительные цвета (`forcedColors`), контраст (`contrast`), стили
-  печати (`media: "print"`), часовой пояс (`timezone`), язык (`locale`: Intl, `navigator.language` и
-  заголовок Accept-Language), местоположение (`geolocation`), плотность пикселей
-  (`deviceScaleFactor`), замедление процессора (`cpuThrottling`, 1–20×) и сети (`network`:
-  `offline`, `slow-3g`, `fast-3g`, `fast-4g` или `custom` с `latencyMs`/`downloadKbps`/`uploadKbps`;
-  `none` выключает). Настройки держатся, пока агент не снимет их (`clear` по именам, `reset` — всё).
-  Над вкладкой висит баннер со списком эмулированного и кнопкой «Убрать». Новый гость вкладки (после
-  сбоя, сброса сессии, повторного показа) получает настройки снова до загрузки первой страницы. Если
-  браузер отверг значение (например, неизвестный часовой пояс), всё откатывается и агент получает
-  `EMULATION_FAILED`.
-- Четвёртый канал патча DSH, `dsh-desktop:browser-emulation`, и метод
-  `dshDesktop.browser.emulate(lease, commands)`. Канал пропускает только `Emulation.setEmulatedMedia`
-  (тип носителя и признаки `prefers-color-scheme`, `prefers-reduced-motion`, `forced-colors`,
-  `prefers-contrast`), `setTimezoneOverride`, `setLocaleOverride`, `setCPUThrottlingRate` (1–20) и
-  `Network.emulateNetworkConditions`; каждое поле проверяется по белому списку, в пачке не больше 8
-  команд. Две команды проходят только в узкой форме: `setUserAgentOverride` — только с пустым
-  User-Agent, поэтому меняет список языков, но никогда сам User-Agent; `setDeviceMetricsOverride` —
-  только с шириной и высотой 0 и `mobile: false`, поэтому меняет плотность пикселей, но не размер.
-  Chromium ограничивает сеть, только пока включён домен `Network`, поэтому для замедления и offline
-  обработчик сам включает его с буферами нулевого размера (тела ответов не хранятся) и выключает,
-  когда ограничение снято. События домена никто не слушает, из главного процесса они не выходят,
-  а окно включить домен само не может. Ничего не возвращает и фокуса не требует.
-- Геолокация работает без патча: DSH отказывает страницам браузера во всех разрешениях, и
-  DevTools-координаты всё равно закончились бы «permission denied». Поэтому `navigator.geolocation`
-  и `permissions.query` отвечает рантайм страницы; позиция — настоящий `GeolocationPosition`.
-  Без патча остальные настройки окружения дают `EMULATION_UNREACHABLE`, и ничего не меняется.
+- `browser_expect` checks element or page state, including visibility, focus, text,
+  values, attributes, CSS, counts, URL, title, console errors and failed requests.
+  Checks support equality, substrings, regular expressions, numeric ranges and
+  negation. They retry for five seconds by default, or run once with `timeoutMs: 0`,
+  and report PASS or FAIL with the observed value. Checks work during a user pause.
+- `browser_wait_for` can wait for completed or failed requests, console errors,
+  matching console text or the user returning control.
+- `browser_mock` simulates API responses, network failures and delays for fetch, XHR
+  and beacon requests. Up to 30 rules per tab survive reloads. A banner lets the user
+  remove them. Adding rules requires approval. The network log identifies matched rules.
+- `browser_visual` saves and compares baselines for a viewport, element, region or full
+  page. It reports changed pixels and regions with a diff image. Optional masks,
+  thresholds and animation handling reduce noise. `list` and `delete` manage baselines
+  under `.dsh/browser/baselines`.
+- `browser_trace` records tool calls, timings, page changes, screenshots, console output,
+  navigation, requests and dialogs. It can also record video while the window is visible.
+  Stopping writes an offline viewer, JSON and media to `.dsh/browser/traces`.
+  - Typed text, prompt responses and stored values are represented by length. Script
+    results and storage values are omitted. The viewer renders page text as text
+    under a restrictive content security policy.
+  - Traces stop after 500 steps or 15 minutes.
+- `browser_download` saves page downloads, links, media and canvas images in
+  `.dsh/browser/downloads` without overwriting files. The initial `downloads` policy
+  was `ask`, with a 25 MiB default limit and a 32 MiB maximum.
+- `browser_storage` supports cookies available to the page, local storage and session
+  storage. Listings expose names and sizes. Value access requires approval, and
+  read-only mode prohibits changes.
+- Named profiles isolate browser data for different test users. New tabs inherit the
+  opening tab's profile.
+- Selectors now support XPath and `>>>` steps through shadow roots and same-origin frames.
+  `browser_find` reports the total match count and requested attributes, including live
+  field states but excluding password values.
+- `browser_session` reports patch channels and the settings that govern available tools.
+  Added `evaluateHosts` for site-specific approval preferences.
+- While the user has control, the agent can read the page without taking the tab back.
+  Actions return `USER_PAUSED`. `browser_wait_for` can wait for control to return.
+  **Work together** permits shared input until the end of the turn.
+- `browser_emulate` adds colour scheme, reduced motion, forced colours, contrast, print
+  styles, time zone, locale, geolocation, pixel density, CPU throttling and network
+  conditions. A banner lists active overrides. Tabs reapply them when recreated.
+  Invalid settings roll back and return `EMULATION_FAILED`.
+- The optional `dsh-desktop:browser-emulation` channel validates small batches of
+  supported settings. It does not expose network data. Geolocation works without the
+  patch. Unsupported environment controls return `EMULATION_UNREACHABLE`.
 
-### Изменено
+### Changed
 
-- Число инструментов — 42 (в режиме `read` — 30). `allowEvaluate` теперь распространяется на
-  `browser_mock` и значения `browser_storage`.
-- Описания инструментов поправлены: `browser_emulate` больше не утверждает, что тач и медиа не
-  эмулируются (пресеты телефона и планшета сообщают странице о таче); `browser_find` описывает
-  `total`; кроп скриншота работает и для `<canvas>`; селекторы описаны с `>>>` и XPath.
-- Скилл `better-browser` описывает все инструменты, паузу, профили и новые коды ошибок
-  (`APPROVAL_DISABLED`, `PAGE_CHANGED`, `EMULATION_UNREACHABLE`, `EMULATION_FAILED`,
-  `NOTHING_TO_DOWNLOAD`, `DOWNLOAD_FAILED`, `TOO_LARGE`, `STORAGE_BLOCKED`, `TOO_MANY_MOCKS`,
-  `BASELINE_EXISTS`, `VISUAL_FAILED`, `TRACE_ACTIVE`). Новый тест следит, чтобы скилл упоминал каждый
-  инструмент; он нашёл пять, о которых скилл молчал (`navigate_back`, `navigate_forward`, `reload`,
-  `get_bounding_box`, `handle_dialog`).
-- Версия рантайма страницы — `1.5.0+1`.
+- The plugin now provides 42 tools, 30 in `read` mode. `allowEvaluate` also governs
+  mock rules and access to storage values.
+- Updated descriptions of touch and media emulation, element counts, canvas crops,
+  shadow selectors and XPath.
+- Expanded the `better-browser` skill to cover pauses, profiles and new diagnostics.
+  A test now checks that the skill mentions every registered tool.
+- Page runtime: `1.5.0+1`.
 
-### Исправлено
+### Fixed
 
-- Когда в чате DSH выключены подтверждения, DSH отказывает в действии сам, ничего не показывая
-  пользователю, а модель получала `APPROVAL_DENIED`, то есть «пользователь отказал». Теперь она
-  получает `APPROVAL_DISABLED`: что подтверждения выключены, что пользователь ничего не видел и
-  какой настройкой плагина это можно разрешить.
+- When DSH approvals are disabled, the plugin returns `APPROVAL_DISABLED` rather
+  than `APPROVAL_DENIED`. This distinguishes a prompt that was never shown from
+  a decision the user actually made.
 
 ## [1.4.0] — 2026-12-06
 
-### Добавлено
+### Added
 
-- `browser_snapshot`: параметр `includeDiff` — вместе со снимком возвращает, что изменилось с
-  прошлого снимка этой вкладки (добавленные и убранные строки дерева).
-- `browser_click`: `offsetX`/`offsetY` — клик со смещением от центра элемента (для канвасов и
-  крупных целей) и `holdDurationMs` — долгое нажатие (long-press). Проходит и через DevTools (с
-  патчем), и через `sendInputEvent`.
-- `browser_drag`: перетаскивание не только на элемент, но и в точку окна (`endX`/`endY`). Для точки
-  всегда используется ввод мышью.
-- `browser_drag`: пошаговый режим с зажатой кнопкой через параметр `action` (`press` → `move` →
-  `release`, либо `cancel`). Кнопка остаётся нажатой между вызовами, поэтому агент может подвинуть
-  слайдер/ручку и проверить результат (через `browser_snapshot`/`inspect`/`evaluate`) до того, как
-  отпустит мышь. У `press` есть `offsetX`/`offsetY` (прицел по ручке слайдера) и `button`. Удержание
-  автоматически снимается при перехвате управления пользователем, навигации, завершении хода и
-  закрытии вкладки; `move`/`release` без удержания возвращают `NO_DRAG`.
-- Захват ответов сети для `browser_network_requests`. Настройка `networkCapture`: `off` (по
-  умолчанию), `headers` (заголовки ответа) или `bodies` (заголовки и обрезанное текстовое тело)
-  для запросов `fetch`/XHR. Параметры инструмента `includeHeaders`/`includeBodies` показывают
-  захваченное. Применяется при следующей загрузке страницы; при `off` накладных расходов нет.
-- `browser_performance` — измерение производительности страницы без DevTools, только через
-  стандартные Performance API страницы: Core Web Vitals (FCP, LCP, CLS, INP), тайминги навигации
-  (DNS, TCP, TLS, TTFB, загрузка, DOMContentLoaded, load), долгие задачи и total blocking time,
-  сводка по размеру ресурсов по типам и память JS-кучи. Счётчики LCP/CLS/INP/долгих задач копятся с
-  момента загрузки вкладки; `reset: true` сбрасывает их (например, перед действием пользователя).
-- `browser_snapshot`: параметры `compact` (компактное дерево без свободного текста и ссылочных URL) и
-  `maxDepth` (ограничение глубины вложенности) для обзора крупных страниц.
-- `browser_scroll`: параметры `deltaX`/`deltaY` — прокрутка ровно на заданное число пикселей (и по
-  диагонали); перекрывают `direction`/`amount`.
-- `browser_scroll`: параметр `wheel: true` — настоящее событие колеса мыши (`wheel`/`onWheel` на
-  странице срабатывают) вместо программной прокрутки. Нужен для зума карт и canvas (с
-  `modifiers: ["Control"]`), каруселей и ленивой подгрузки «по колесу» и любых обработчиков `wheel` —
-  программный scroll их не вызывает. Колесо наводится в центр элемента (`ref`/`selector`) или вьюпорта;
-  `deltaX`/`deltaY` или `direction`/`amount` задают величину. Проходит и через патч
-  (`Input.dispatchMouseEvent` типа `mouseWheel`, работает в фоне и в кросс-сайт фреймах, фокус окна не
-  нужен), и через `sendInputEvent`. Параметр `to` с `wheel` не применяется.
-- Настоящий тач: инструмент `browser_swipe` (свайп пальцем по направлению или между точками —
-  карусели, шторки, pull-to-refresh, тач-слайдеры) и параметр `touch: true` у `browser_click` (тап
-  пальцем). Шлют доверенные (isTrusted) события `touchstart`/`touchmove`/`touchend` и совместимые
-  pointer-события (`pointerType: "touch"`), поэтому срабатывают тач-обработчики мобильных сайтов. Идут
-  через патч новой разрешённой командой `Input.dispatchTouchEvent` (строгая схема точек; как и мышь,
-  фокус окна не требует — работает в фоне и в кросс-сайт фреймах). Для сайтов, которые определяют тач
-  по `navigator.maxTouchPoints`/`ontouchstart`, при эмуляции телефона страница теперь сообщает о
-  поддержке тача, чтобы обработчики навесились. Требуется патч ввода; без него — `FRAME_UNREACHABLE`.
-- CPU-профилирование: инструмент `browser_profile` снимает настоящий sampling-профиль главного потока
-  и возвращает самые «горячие» JS-функции по self-времени (с файлом и строкой) плюс движковые метрики
-  (scripting/layout/recalc-style длительности и счётчики, число DOM-узлов, JS heap). Нужен для поиска
-  того, КАКАЯ функция тормозит, после того как `browser_performance` показал long tasks. Идёт через
-  отдельный read-only канал патча (новые разрешённые команды `Profiler.*` и `Performance.getMetrics`):
-  возвращает только телеметрию (имена функций, URL, длительности), но не содержимое страницы, куки, тела
-  ответов или результаты скриптов; фокус окна не нужен. Без патча — `PROFILE_UNREACHABLE`. In-page метрики
-  (`browser_performance`, `browser_network_requests`, `browser_console_messages`) работают и без патча.
-- `browser_take_screenshot`: формат `type: "jpeg"` (с `quality`) для меньшего файла и `fileName` —
-  имя сохраняемого файла.
-- `screenshotAfter` у всех инструментов-действий (`click`, `mouse_click_xy`, `type`, `fill_form`,
-  `select_option`, `press_key`, `scroll`, `hover`, `drag`, `navigate`, `navigate_back`,
-  `navigate_forward`, `reload`, `wait_for`) — тем же вызовом прикладывает скриншот результата; сбой
-  скриншота не роняет само действие.
-- Режим дизайна в панели (кнопка Design, рядом с Pick/Region). Панель поверх вкладки: правка текста
-  прямо на странице двойным кликом по заголовку/кнопке (Direct Text Edit), изменение размера и цвета
-  шрифта выбранного элемента, скрытие элемента, а также разметка — прямоугольники, стрелки и заметки.
-  «Отправить в чат» кладёт аннотированный скриншот и готовый к коду diff: каждая правка как селектор с
-  before/after плюс компонент и файл-источник (React/Vue/Svelte/Angular). Правки откатываются при
-  выходе из режима, поэтому живая страница остаётся нетронутой. Новый вид выделения `design-edit`.
-- Заморозка состояния (кнопка Freeze). Фиксирует текущий `:hover` и открытое меню/дропдаун открытыми,
-  чтобы спокойно навести прицел и выбрать элемент внутри них, не боясь, что меню закроется. Клонирует
-  CSS-правила `:hover` на двойник `[data-dbb-hover]` и гасит закрывающие события (mouseout/leave,
-  focusout, Escape) на фазе перехвата. При включении из простого режима сразу переходит в выбор.
-- Запись сценария (кнопка Record). Пошагово логирует клики, ввод (пароли и карты маскируются),
-  переходы между страницами; при отправке в чат добавляет сетевые запросы (с неуспешными), ошибки
-  консоли и скриншот финального состояния. Шаги копятся на стороне клиента и переживают навигацию.
-  Новый вид выделения `flow-recording`.
-- Эмуляция фокуса страницы на время хода агента, как «Emulate a focused page» в DevTools. Это третий
-  канал патча, `dsh-desktop:browser-focus`, и метод `dshDesktop.browser.focus(lease, enabled)`. Канал
-  пропускает только `Emulation.setFocusEmulationEnabled` со значением `true`/`false`, ничего не читает
-  и фокуса окна не требует. Пока эмуляция включена, страница считает себя сфокусированной и видимой,
-  где бы ни был фокус DSH. Поэтому плагин возвращает клавиатуру в DSH сразу, как только страница её
-  забрала, даже если пользователь ещё не начал печатать: первая клавиша больше не теряется, а
-  выпадающие списки страницы не закрываются. DevTools-клавиши одалживают фокус только на время
-  отправки. Эмуляция включается с первой командой хода и выключается в конце хода и при «Взять
-  управление»; если DSH не смог её включить, следующая команда пробует снова. Без патча или со старой
-  его версией работает прежний режим.
+- `browser_snapshot` can include a diff from the previous snapshot of the tab.
+  `compact` and `maxDepth` make large pages easier to inspect.
+- `browser_click` supports target offsets and long presses. `browser_drag` accepts
+  viewport coordinates and a staged press, move, release or cancel sequence. Taking
+  control, navigation, turn end and tab closure release a held button. A missing
+  drag returns `NO_DRAG`.
+- `networkCapture` offers `off`, `headers` and `bodies` for fetch and XHR responses.
+  Capture is off by default and changes apply on the next page load.
+  `browser_network_requests` can include the captured headers and truncated text.
+- `browser_performance` uses standard page APIs for FCP, LCP, CLS, INP, navigation
+  timings, long tasks, blocking time, resource sizes and JavaScript heap metrics.
+  Counters start at page load and can be reset before a measurement.
+- `browser_scroll` supports precise horizontal and vertical pixel deltas and wheel
+  events for maps, carousels and other wheel-driven controls.
+- `browser_swipe` and touch taps in `browser_click` use the optional input patch.
+  Phone and tablet presets advertise touch support. Unavailable touch input returns
+  `FRAME_UNREACHABLE`.
+- `browser_profile` collects CPU samples, function self time, source locations and
+  engine metrics. The read-only profiling channel exposes telemetry, not page content.
+  Without the patch it returns `PROFILE_UNREACHABLE`. In-page performance, network
+  and console metrics remain available.
+- `browser_take_screenshot` supports JPEG quality and a custom output filename.
+  Action tools accept `screenshotAfter`. A failed screenshot no longer fails the action.
+- **Design mode** previews text, font size, colour and visibility changes and supports
+  boxes, arrows and notes. **Send to chat** adds an annotated screenshot and a list
+  of changes with selectors, before and after values and available component sources.
+  Leaving design mode restores the page. Added the `design-edit` selection type.
+- **Freeze** keeps hover states and open menus visible so you can select elements
+  inside them. Activating it from normal browsing starts element selection.
+- **Record** captures clicks, masked input and navigation across pages. Sending a
+  recording adds requests, console errors and a final screenshot. Added the
+  `flow-recording` selection type.
+- Optional focus emulation keeps the page active while returning keyboard focus
+  to DSH. It starts with the first command, ends at turn end or manual takeover,
+  and falls back to previous behaviour on an older installation.
 
-### Изменено
+### Changed
 
-- Описания настроек плагина в DSH и файл `README.md` переведены на английский.
-- `npm run dsh:patch` (`apply`) обновляет старую версию патча: собирает новую из сохранённого
-  оригинала `app.asar.dsh-better-browser.bak`, если это чистый `app.asar` той же версии DSH.
-  `npm run dsh:status` сообщает, что применена старая версия. Раньше нужно было сделать `revert`, а
-  затем `apply`.
+- Translated the settings descriptions and README into English.
+- `npm run dsh:patch` can update a previous patch from a clean backup of the same DSH
+  version. `npm run dsh:status` identifies an outdated patch.
 
-### Исправлено
+### Fixed
 
-- Оверлей паузы (когда пользователь забирает управление) разворачивался почти на пол-экрана: у
-  иконки в баннере (`.dbb-banner`) не было ограничения размера SVG, и она раздувалась до размеров
-  replaced-элемента, растягивая баннер. Иконка баннера теперь 16×16, баннер снова компактная полоса.
-- Подмена User-Agent в режиме `auto` рассинхронизировалась с Client Hints (`Sec-CH-UA`,
-  `navigator.userAgentData`): пул отдавал случайную версию Chrome (151/150), Edge или Safari, тогда
-  как движок всё равно слал свою реальную версию (152). Из-за этого YouTube и другие сайты с
-  антибот-проверками обрывали воспроизведение примерно через минуту («Что-то пошло не так»). Теперь
-  `auto` берёт настоящую версию Chrome движка и лишь убирает Electron/DSH/AI/HeadlessChrome-маркеры,
-  оставаясь согласованным с Client Hints.
-- Блокировка вкладки во время хода агента останавливала только мышь, а клавиатура доходила до
-  страницы: сфокусированный `<webview>` получал нажатия напрямую, минуя оверлей, поэтому набор текста
-  на странице во время хода проходил. Клавиатуру нельзя было просто отключить снятием фокуса —
-  frame-input патч пускает клавиши агента только при фокусе на вкладке. Теперь блок живёт в рантайме
-  страницы: на фазе перехвата он гасит `keydown`/`keypress`/`keyup`/`beforeinput`/`paste`/`cut`/`drop`
-  и контекстное меню, а собственные нажатия агента проходят через короткое «arm»-окно, которое хост
-  открывает вокруг каждой команды клавиш/текста. `<webview>` остаётся в фокусе, поэтому агент печатает
-  как прежде.
-- Пока агент работал в браузере, пользователь не мог печатать в чате DSH. Клик агента, `el.focus()`
-  перед вводом текста или автофокус страницы переносили клавиатурный фокус окна DSH в `<webview>` и
-  не возвращали его. Блокировка страницы на время хода глотала нажатия, а после хода они уходили на
-  страницу. Разворачивание правой панели (`toggleExpanded`) тоже уводило фокус из чата. Теперь вкладка
-  запоминает поле DSH, у которого агент забрал фокус, и возвращает его вместе с позицией каретки:
-  - сразу, если пользователь печатает (есть неотправленный черновик, набранный за последние 30 секунд);
-  - иначе на первой клавише, которую проглотила блокировка; рантайм страницы шлёт панели сигнал
-    `blocked`, сама клавиша не пересылается, так как страница может подделать сигнал, а без хода агента
-    сигнал игнорируется;
-  - после каждой команды, если блокировка выключена (`autoLock: false` или `browser_lock` `unlock`);
-  - в конце хода.
-
-  Пока пользователь печатает, агент вводит текст без фокуса: `insertText`, нативные клавиши Electron,
-  DOM. DevTools-клавиши через патч уходят только при фокусе в странице, а для кросс-сайт фрейма
-  фокус одалживается на время отправки и сразу возвращается. Защита патча прежняя: клавиатурные
-  команды проходят только при фокусе на вкладке. Версия рантайма страницы поднята до `1.4.0+2`.
+- Constrained the pause banner icon to 16 × 16 pixels so the banner no longer
+  expands across the tab.
+- Fixed a mismatch between the engine's User-Agent and Client Hints that could
+  interrupt media playback.
+- Exclusive control now covers keyboard, paste, cut, drop and context menu events
+  as well as pointer input.
+- Agent actions and panel expansion no longer leave keyboard focus in the browser
+  while you type in chat. DSH restores the active field and caret. A blocked
+  keystroke is never forwarded from page content.
+- Page runtime: `1.4.0+2`.
 
 ## [1.3.0] — 2026-12-06
 
-### Добавлено
+### Added
 
-- Подмена User-Agent. По умолчанию (`userAgent: auto`) у каждой сессии чата случайный настоящий
-  User-Agent свежего Chrome или Edge под вашу ОС, без упоминаний DSH, Electron и прочего. Новая
-  cookie-сессия (`browser_session` → `reset`) берёт новый User-Agent. Значение `off` возвращает
-  родной User-Agent Electron, а любая своя строка подставляется как есть. Настройка применяется при
-  следующей загрузке страницы.
-- Настройка `userAgent` в параметрах плагина: `auto`, `off` или произвольная строка User-Agent.
+- Added the `userAgent` setting with `auto`, `off` and custom string options.
+  Changes take effect on the next page load.
 
-### Изменено
+### Changed
 
-- Когда патч DSH Desktop применён, весь ввод агента идёт через DevTools, а не через `sendInputEvent`
-  Electron. Благодаря этому агент продолжает управлять браузером, пока окно DSH не в фокусе, перекрыто
-  другим окном или свёрнуто: клики, наведение, перетаскивание и прокрутка работают всегда, а клавиши
-  и ввод текста — пока фокус во вкладке браузера (а не в поле ввода DSH). Раньше при переключении на
-  другое окно агент терял управление.
-- Клик теперь проходит через DevTools при наличии патча всегда, а не только во фреймы других сайтов.
-  Это доходит и до Cloudflare Turnstile, чей iframe спрятан в закрытом shadow DOM: обычный клик
-  Electron до него не доходил.
-- Скриншот (`browser_take_screenshot`) теперь работает и при свёрнутом окне DSH: `capturePage`
-  форсирует кадр, даже когда окно не в фокусе, перекрыто или свёрнуто. Раньше плагин сразу отвечал
-  `NOT_VISIBLE`, не пытаясь снять кадр. Кадр недоступен только если окно скрыто в системный трей —
-  тогда текст ошибки советует читать страницу через `browser_snapshot`, который работает в фоне.
+- With the optional patch, the agent uses native browser input consistently across
+  the main page and embedded widgets. Keyboard input still requires focus in the tab.
+- `browser_take_screenshot` attempts to capture a frame when the window is minimised
+  or obscured. If the window is hidden in the tray, the error suggests a text snapshot.
 
-### Исправлено
+### Fixed
 
-- Плагин больше не перезагружается и не теряет открытые вкладки, когда окно DSH свёрнуто. Сервис
-  `connection` (его соединение рвётся и восстанавливается при сворачивании окна) был жёсткой
-  зависимостью: при его мигании Cordis выгружал и поднимал плагин, срабатывал `core.dispose()`
-  (ошибка `UNAVAILABLE: the browser plugin is unloading`), а панель открывала вкладки заново на
-  стартовом адресе — со стороны это выглядело как «браузер сбросился», и диалоги на страницах с
-  состоянием только в памяти (например, Google AI Mode) терялись. Теперь `connection` подключается
-  только вокруг маршрутов: при разрыве пересоздаются лишь они, а ядро моста, инструменты и открытые
-  вкладки остаются на месте.
+- A temporary `connection` interruption no longer unloads the browser plugin or
+  discards open tabs when DSH is minimised. Only the connection routes are recreated.
 
 ## [1.2.0] — 2026-12-06
 
-### Добавлено
+### Added
 
-- Ввод во фреймы других сайтов, в браузере. Клики, наведение, клавиши и текст доходят до
-  reCAPTCHA, полей карт и встроенных виджетов. Для этого нужен необязательный патч DSH Desktop
-  `scripts/dsh-patch.mjs` (`npm run dsh:patch`). Он добавляет в DSH метод
-  `dshDesktop.browser.input`, который передаёт вкладке команды `Input.*` протокола DevTools. Метод
-  доступен только окну DSH и только для его вкладок. Другие команды DevTools он отклоняет, а клавиши
-  пропускает, только когда фокус окна во вкладке браузера. Порт отладки не открывается. Оригинал
-  `app.asar` сохраняется, и `npm run dsh:unpatch` его возвращает.
-- `browser_type` со ссылкой на фрейм другого сайта вводит текст в поле, на котором стоит фокус внутри
-  фрейма; сначала агент кликает по этому полю. Такой ввод требует подтверждения, как ввод данных
-  карты.
-- Коды ошибок `FOCUS_REQUIRED` (во фрейме нет поля с фокусом) и `FOCUS_ELSEWHERE` (фокус окна DSH
-  вне вкладки, клавиши не отправлены).
+- The optional DSH Desktop input patch supports embedded frames. Its input channel
+  is restricted to leased browser tabs and requires tab focus for keyboard events.
+  It does not open a debugging port. The installer keeps a backup for rollback.
+- `browser_type` supports an already focused field inside a frame, subject to approval.
+  Added `FOCUS_REQUIRED` and `FOCUS_ELSEWHERE` to distinguish missing field focus
+  from keyboard focus outside the tab.
 
-### Изменено
+### Changed
 
-- Если патч применён, пометка чужого фрейма в снимке подсказывает агенту кликать по точкам со
-  скриншота. Без патча всё работает как в 1.1.1, а текст `FRAME_UNREACHABLE` упоминает патч.
-- Навык: с патчем агент проверяет клики в чужие фреймы новым скриншотом. Капчи он по-прежнему
-  передаёт пользователю, если тот не попросил пройти их самому.
+- Snapshot annotations and `FRAME_UNREACHABLE` explain input availability. Updated
+  the skill to verify frame interactions and hand manual verification to the user.
 
 ## [1.1.1] — 2026-12-06
 
-### Исправлено
+### Fixed
 
-- Клик во фрейме того же сайта срабатывал дважды. Проверка доставки слушала только главный документ
-  и не видела клик внутри фрейма, поэтому плагин повторял его DOM-событием. Переключатели (например,
-  квадраты reCAPTCHA на google.com) включались и тут же выключались, кнопки нажимались дважды.
-  Теперь проверка слушает все фреймы того же сайта, и клик не повторяется.
-- Клик во фрейм с другого сайта плагин считал успешным: Electron доставляет его странице вокруг
-  фрейма, а сам фрейм клика не получает. Теперь агент получает ошибку `FRAME_UNREACHABLE` с советом
-  передать шаг пользователю. Синтетический повтор туда больше не отправляется.
-- Снимок с `interactiveOnly` пропускал фреймы с других сайтов. Теперь они видны с пометкой, что их
-  содержимое и ввод агенту недоступны.
-- Клавиши, отправленные DOM-событиями, теперь доходят до поля внутри фрейма того же сайта, а не до
-  самого элемента `<iframe>`.
-- В результатах действий указана настоящая причина DOM-событий: вкладка не на экране, ввод не дошёл
-  или доставку во фрейм нельзя проверить. Раньше всегда писалось «вкладка не на экране».
+- Same-origin frame clicks no longer fire twice. Delivery checks include child
+  documents, preventing duplicate button presses and toggles.
+- Undeliverable cross-origin frame clicks return `FRAME_UNREACHABLE` instead of
+  reporting success or attempting a synthetic repeat.
+- `interactiveOnly` snapshots now include inaccessible frames with an explanation.
+- Keyboard events reach the focused field inside a same-origin frame instead of
+  the surrounding `iframe` element.
+- Action reports distinguish an off-screen tab, failed delivery and unconfirmed
+  frame delivery.
 
 ## [1.1.0] — 2026-12-06
 
-### Добавлено
+### Added
 
-- Курсор агента, плавно едет к цели, обводит элемент рамкой с подписью действия,
-  отмечает клик вспышкой, показывает нажатую клавишу, наведение, прокрутку со стрелкой направления
-  и путь перетаскивания.
-- Автоблокировка вкладки на весь ход агента, а не на одну команду: хост слушает события сессии DSH
-  (`turn/end`, `session/disposed`) и сообщает окну, какие вкладки освободить. Если события не
-  приходят, вкладка освобождается после паузы в командах агента.
-- Индикатор на весь ход без мигания: текущее действие, а между командами — последнее действие и
-  «думает…».
-- Настройки `autoLock`, `showAgentCursor` и `cursorAnimationMs`; применяются сразу.
+- An animated cursor highlights the agent's target and shows clicks, keys, hover,
+  scroll direction and drag paths.
+- Automatic locking now lasts for the whole turn. The host releases tabs on
+  `turn/end` or `session/disposed`, with an inactivity fallback if events are missing.
+- A continuous activity indicator shows the current action and the last action
+  between commands.
+- `autoLock`, `showAgentCursor` and `cursorAnimationMs` take effect immediately.
 
-### Изменено
+### Changed
 
-- «Взять управление» на оверлее блокировки ставит агента на этой вкладке на паузу и сразу
-  прерывает его текущую команду с `USER_PAUSED`; «Вернуть агенту» снимает паузу. Пока вкладка на
-  паузе, ввод агента в неё отклоняется.
-- Пока вкладка заблокирована, адресная строка, навигация, выбор элемента и скриншот области
-  недоступны.
-- `browser_lock` теперь нужен в основном для своей подписи на оверлее (`lock`) или чтобы пустить
-  пользователя во вкладку во время хода (`unlock`); блокировки заканчиваются вместе с ходом.
-- Отменённая команда отвечает агенту сразу, не дожидаясь, пока страница закончит действие.
+- **Take control** pauses agent input in the tab and interrupts the current command
+  with `USER_PAUSED`. **Give back to the agent** resumes it.
+- A locked tab disables the address bar, navigation, element picker and region capture.
+- `browser_lock` can set a custom label or allow shared input. Locks end with the turn.
+- Cancelled commands now return immediately without waiting for the page to finish.
 
 ## [1.0.0] — 2026-12-06
 
-Первый выпуск.
+Initial release.
 
-### Добавлено
+### Added
 
-- Вкладка «Браузер» в правой панели DSH Desktop вместо встроенной: несколько вкладок на чат,
-  адресная строка с поиском, история, поиск по странице, консоль, эмуляция устройств, масштаб,
-  PDF, DevTools.
-- Отдельные cookies и хранилище у каждого чата (`cookieScope`: `chat`, `workspace`, `tab`),
-  сброс сессии чата и очистка данных сайта.
-- Выбор элемента в чат (`Ctrl+Shift+C`) с селектором, HTML, стилями и компонентом React, Vue,
-  Svelte или Angular. Скриншот области (`Ctrl+Shift+S`), видимой части и всей страницы, цитата
-  текста, сообщения консоли в чат.
-- 33 инструмента агента `browser_*`: навигация, снимок со ссылками `ref`, скриншоты, текст, поиск,
-  инспектор, консоль, сеть, клики (в том числе по координатам), ввод, формы, клавиши, прокрутка,
-  перетаскивание, загрузка файлов, диалоги, JavaScript, подсветка, эмуляция, PDF, блокировка
-  вкладки, передача управления пользователю, выделения пользователя.
-- Режим `read`, только для чтения.
-- Навык `better-browser` для модели.
-- Политика сайтов (`allowedHosts`, `blockedHosts`) с проверкой адреса и после редиректа.
-- Подтверждения через approval DSH для рискованных действий, паролей, данных карт, JavaScript,
-  загрузок и сброса сессии; при недоступности approval действие отклоняется.
-- Загрузка файлов только из папки проекта и `uploadRoots`, без хранилищ секретов.
-- Защита маршрутов от запросов с других сайтов, из sandbox-фреймов и от DNS-rebinding.
-- Тесты: юнит, хост, клиент в `node:vm`, e2e всего стека в headless Chrome.
+- A **Browser** tab in the right sidebar of DSH Desktop with multiple tabs per chat,
+  address and search, history, find, console, device emulation, zoom, PDF and DevTools.
+- Separate cookies and site storage per chat by default, with `chat`, `workspace`
+  and `tab` scopes, session reset and site data controls.
+- **Ctrl+Shift+C** to share an element with its selector, HTML, styles and available
+  React, Vue, Svelte or Angular component details. **Ctrl+Shift+S** for region capture,
+  plus viewport and full-page screenshots, text quotes and console messages in chat.
+- 33 `browser_*` tools for navigation, snapshots, screenshots, page inspection,
+  interactions, diagnostics, dialogs, emulation, file handling and control handoff.
+- A read-only `read` mode and the `better-browser` skill.
+- Site rules with `allowedHosts` and `blockedHosts`, including checks after redirects.
+- DSH approvals for risky actions, password and payment card fields, JavaScript, file
+  transfers and session resets. If approval is unavailable, the action is refused.
+- Uploads restricted to the project and `uploadRoots`, excluding sensitive files.
+- Route protections against cross-site requests, sandboxed frames and DNS rebinding.
+- Unit tests, host tests, client tests in `node:vm` and end-to-end tests in headless Chrome.
