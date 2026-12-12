@@ -10,7 +10,7 @@
 
 ## Установка из GitHub
 
-Для версии **1.12.0** нужны DSH Desktop **0.2.2-rc.5 или новее** и команда `dsh`. Выполните в терминале:
+Нужны DSH Desktop **0.2.2-rc.5 или новее** и команда `dsh`. Выполните в терминале:
 
 ```sh
 dsh plugin --profile desktop add github:borodach23/dsh-better-browser

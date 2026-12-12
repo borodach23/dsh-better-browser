@@ -2,7 +2,7 @@
  * npm run preview also exports the store images from these same components. */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { fragmentSource } from './support/client-env.mjs'
 import { findChrome, loadPuppeteer } from './support/chrome-webview.mjs'
@@ -13,6 +13,41 @@ const puppeteer = loadPuppeteer()
 const executablePath = findChrome()
 const desktop = { width: 920, height: 620, deviceScaleFactor: 1.5 }
 const cover = readFileSync(local('./support/alpine.webp')).toString('base64')
+
+/** Exercise the small installed-plugin row, not just the full-size storefront tile. */
+async function checkPluginCard(browser) {
+  const page = await browser.newPage()
+  const pkg = JSON.parse(readFileSync(local('../package.json'), 'utf8'))
+  const svg = readFileSync(local(`../${pkg.icon}`), 'utf8')
+  if (exportImages) {
+    await page.setViewport({ width: 512, height: 512 })
+    await page.setContent(`<style>body {margin:0}</style>${svg}`)
+    await page.screenshot({ path: local('../docs/icon.png'), omitBackground: true })
+    mkdirSync(local('./.fixtures'), { recursive: true })
+  }
+  await page.setViewport({ width: 810, height: 84, deviceScaleFactor: 1.5 })
+  await page.setContent(`<style>
+    body { margin:0; padding:18px; background:#161618; color:#f6f6f7; font:13px/20px "Segoe UI",sans-serif; display:flex; align-items:center; gap:14px }
+    img { width:34px; height:34px; padding:6px; border:1px solid #343437; border-radius:12px }
+    div { min-width:0 }
+    p { margin:2px 0 0; color:#b3b3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  </style><img alt=""><div><strong></strong><p></p></div>`)
+  for (const lang of ['ru', 'en']) {
+    const { meta } = JSON.parse(readFileSync(local(`../locale/${lang}.json`), 'utf8'))
+    const width = await page.evaluate(async (name, summary, icon) => {
+      const img = document.querySelector('img')
+      img.src = `data:image/svg+xml;base64,${icon}`
+      await img.decode()
+      document.querySelector('strong').textContent = name
+      const line = document.querySelector('p')
+      line.textContent = summary
+      return line.scrollWidth
+    }, pkg.name, meta.description, Buffer.from(svg).toString('base64'))
+    assert.ok(width <= 630, `${lang} description needs ${width}px`)
+    if (exportImages) await page.screenshot({ path: local(`./.fixtures/card.${lang}.png`) })
+  }
+  await page.close()
+}
 
 function fixture(ru) {
   return `<!doctype html><html lang="${ru ? 'ru' : 'en'}"><meta charset="utf-8"><style>
@@ -262,12 +297,7 @@ test('browser chrome: both locales, dock sizes, focus, menus and handoff', { tim
       assert.deepEqual(errors, [])
       await page.close()
     }
-    if (exportImages) {
-      const page = await browser.newPage()
-      await page.setViewport({ width: 512, height: 512 })
-      await page.setContent(`<style>body {margin:0}</style>${readFileSync(local('../docs/icon.svg'), 'utf8')}`)
-      await page.screenshot({ path: local('../docs/icon.png'), omitBackground: true })
-    }
+    await checkPluginCard(browser)
   } finally {
     await browser.close()
   }

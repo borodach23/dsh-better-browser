@@ -10,7 +10,7 @@ the issue and verify a fix.
 
 ## Install from GitHub
 
-Version **1.12.0** requires DSH Desktop **0.2.2-rc.5 or newer** and the `dsh` command. Run in a terminal:
+Requires DSH Desktop **0.2.2-rc.5 or newer** and the `dsh` command. Run in a terminal:
 
 ```sh
 dsh plugin --profile desktop add github:borodach23/dsh-better-browser

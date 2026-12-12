@@ -160,6 +160,9 @@ describe('the plugin\'s page in DSH', () => {
     assert.equal(manifest.exports['./locale/*.json'], './locale/*.json')
     assert.ok(manifest.files.includes('locale/*.json'))
     assert.ok(manifest.files.includes('docs'))
+    assert.equal(manifest.icon, 'docs/icon.svg')
+    assert.match(readFileSync(join(root, manifest.icon), 'utf8'), /^<svg\b/)
+    assert.equal(manifest.description, locales.en.meta.description)
   })
 
   test('every locale file is named by a language and declares its description and document', () => {
@@ -169,7 +172,7 @@ describe('the plugin\'s page in DSH', () => {
       assert.equal(typeof file.meta, 'object')
       assert.equal(file.meta.title, undefined, 'the title stays the package name the instructions use')
       assert.equal(typeof file.meta.description, 'string')
-      assert.match(file.meta.description, /^\S[^\r\n]{0,178}\S$/u, `${language}: one short summary`)
+      assert.match(file.meta.description, /^\S[^\r\n]{0,88}\S$/u, `${language}: one short summary`)
       assert.equal(file.meta.detail, detailPaths[language])
       assert.ok(existsSync(join(root, file.meta.detail)), `${language}: ${file.meta.detail} exists`)
     }

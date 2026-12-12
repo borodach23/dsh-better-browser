@@ -1,6 +1,6 @@
 {
   "meta": {
-    "description": "Share a Browser tab with the agent in DSH Desktop. Send elements and screenshots to chat, record bugs and take control at any time.",
+    "description": "Browser with shared AI control. Mark up pages and turn recordings into Playwright tests.",
     "detail": "docs/DETAIL.md"
   }
 }

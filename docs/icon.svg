@@ -1,19 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2=".85" y2="1">
-      <stop stop-color="#65aaff"/><stop offset=".53" stop-color="#435cef"/><stop offset="1" stop-color="#2b299d"/>
+    <linearGradient id="sky" x2=".68" y2="1">
+      <stop stop-color="#44ccff"/>
+      <stop offset=".48" stop-color="#3466fa"/>
+      <stop offset="1" stop-color="#3521b8"/>
     </linearGradient>
-    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#253eb6"/><stop offset="1" stop-color="#121e6b"/>
+    <linearGradient id="globe" x2=".35" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#ccefff"/>
     </linearGradient>
-    <linearGradient id="arrow" x1="0" y1=".1" x2="1" y2="1">
-      <stop stop-color="#baffff"/><stop offset="1" stop-color="#3ae1c3"/>
+    <linearGradient id="arrow" x2=".5" y2="1">
+      <stop stop-color="#d8fffc"/>
+      <stop offset="1" stop-color="#38f6ca"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="118" fill="url(#sky)"/>
-  <rect x="65" y="91" width="382" height="304" rx="53" fill="url(#glass)" stroke="#fff" stroke-width="26"/>
-  <path fill="#fff" d="M65 171h382v22H65z"/>
-  <g fill="#fff"><circle cx="126" cy="138" r="12"/><circle cx="164" cy="138" r="12"/></g>
-  <path d="M154 235q1 32 33 33-32 1-33 33-1-32-33-33 32-1 33-33" fill="#a5cfff"/>
-  <path d="m238 236 209 86-80 30 55 65-42 35-55-66-44 71Z" fill="url(#arrow)" stroke="#182675" stroke-width="22" stroke-linejoin="round"/>
+  <rect width="512" height="512" rx="120" fill="url(#sky)"/>
+  <rect x="5" y="5" width="502" height="502" rx="115" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="10"/>
+  <g transform="rotate(-18 229 228)" fill="none" stroke="url(#globe)" stroke-width="32">
+    <circle cx="229" cy="228" r="162"/>
+    <ellipse cx="229" cy="228" rx="70" ry="162"/>
+    <path d="M67 228Q229 254 391 228"/>
+  </g>
+  <path d="M235 225 463 307 376 339 445 408 403 450 334 381 302 460Z" fill="url(#arrow)" stroke="#19248a" stroke-width="25" stroke-linejoin="round"/>
 </svg>
