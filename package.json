@@ -1,0 +1,90 @@
+{
+  "name": "dsh-better-browser",
+  "version": "1.12.0",
+  "description": "Browse alongside your agent in DeepSeek Harness Desktop. Isolate sessions by chat, share page elements and screenshots, and take control at any time.",
+  "author": "borodach23",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/borodach23/dsh-better-browser.git"
+  },
+  "homepage": "https://github.com/borodach23/dsh-better-browser#readme",
+  "bugs": {
+    "url": "https://github.com/borodach23/dsh-better-browser/issues"
+  },
+  "type": "module",
+  "license": "MIT",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "skills",
+    "locale/*.json",
+    "docs",
+    "scripts/dsh-patch.mjs",
+    "cordis.patch.yml",
+    "README.md",
+    "README.ru.md",
+    "screenshots.json",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "prepack": "npm run check",
+    "preview": "node test/ui.test.mjs --preview",
+    "check": "node scripts/build-client.mjs --check && node --check client.js",
+    "test": "node scripts/build-client.mjs --check && node scripts/test.mjs",
+    "dsh:status": "node scripts/dsh-patch.mjs status",
+    "dsh:patch": "node scripts/dsh-patch.mjs apply",
+    "dsh:unpatch": "node scripts/dsh-patch.mjs revert"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "browser",
+    "webview",
+    "element-picker",
+    "browser-automation",
+    "web-testing"
+  ],
+  "engines": {
+    "node": ">=20.0.0",
+    "dsh": ">=0.2.2-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "dependencies": {
+    "axe-core": "^4.14.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": ">=3.19.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

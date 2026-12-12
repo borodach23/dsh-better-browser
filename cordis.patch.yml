@@ -1,0 +1,13 @@
+- insert:
+    - id: better-browser
+      name: dsh-better-browser
+      config:
+        mode: act
+        cookieScope: chat
+        allowedHosts: ['*']
+        blockedHosts: []
+        confirmActions: risky
+        confirmNavigation: never
+        allowEvaluate: ask
+        passwordFields: ask
+        uploads: ask

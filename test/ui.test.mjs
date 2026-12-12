@@ -1,0 +1,274 @@
+/** Real React + Chromium layout checks. No DSH installation, profile or network access.
+ * npm run preview also exports the store images from these same components. */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { fragmentSource } from './support/client-env.mjs'
+import { findChrome, loadPuppeteer } from './support/chrome-webview.mjs'
+
+const local = path => fileURLToPath(new URL(path, import.meta.url))
+const exportImages = process.argv.includes('--preview')
+const puppeteer = loadPuppeteer()
+const executablePath = findChrome()
+const desktop = { width: 920, height: 620, deviceScaleFactor: 1.5 }
+const cover = readFileSync(local('./support/alpine.webp')).toString('base64')
+
+function fixture(ru) {
+  return `<!doctype html><html lang="${ru ? 'ru' : 'en'}"><meta charset="utf-8"><style>
+    * { box-sizing: border-box }
+    body { margin:0; background:#dfe7fc; font:14px/1.5 system-ui, sans-serif; }
+    #dock { height:100vh; background:#fff; }
+    .dark { --dsw-alias-bg-base:#171b28; --dsw-alias-bg-layer-1:#232938; --dsw-alias-bg-layer-2:#343a4a;
+      --dsw-alias-label-primary:#f4f7ff; --dsw-alias-label-secondary:#c3cee7; --dsw-alias-label-tertiary:#a2acc1;
+      --dsw-alias-label-quaternary:#798296; --dsw-alias-state-business-primary:#809aff; }
+    article { width:100%; height:100%; overflow:hidden; background:#f9f8f4; color:#18233c; }
+    header { display:flex; align-items:center; gap:24px; padding:19px 6%; font-size:13px; font-weight:500; white-space:nowrap }
+    header b { margin-right:auto; font: bold 23px/1.25 Georgia,serif; letter-spacing:-.8px }
+    header b::before { content:"✳"; color:#e47849; margin-right:8px; font:24px/1 Georgia }
+    section { margin:0 4%; height:calc(100% - 96px); overflow:hidden; position:relative; border-radius:20px;
+      background:linear-gradient(90deg,#0b1a3ae0, #13234780 38%, transparent 70%),url(data:image/webp;base64,${cover}) center / cover; color:white; padding:6%; }
+    section p { margin:0; font-weight:600; font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#f9ceac; }
+    section h1 { margin:18px 0; font: normal 58px/1.02 Georgia,serif; letter-spacing:-1.5px; }
+    section div { margin-bottom:30px; font-size:14px; color:#f4f6ff; }
+    section button { border:0; border-radius:24px; color:#172350; background:#fff; font:600 14px system-ui; padding:13px 22px; }
+    section button::after { content:'↗'; font-size:16px; padding-left:16px }
+  </style>
+  <div data-dockkit-pane="demo">
+    <div data-dockkit-strip="demo" style="position:fixed;left:-2000px">
+      <div data-dockkit-tab="dock" aria-selected="true"><span id="title"></span><button data-dockkit-tab-close="dock"></button></div>
+      <div data-dockkit-tab="other" aria-selected="false"></div>
+      <button data-dockkit-add-tab="demo"></button>
+      <button data-dockkit-split-button="demo"></button>
+    </div>
+    <main id="dock"></main>
+  </div>
+  <button id="unrelated" style="position:fixed;left:-2000px"></button>
+  <template id="site"><article>
+    <header><b>Atlas Notes</b>${ru ? '<span>Маршруты</span><span>Журнал</span><span>О проекте</span>' : '<span>Routes</span><span>Journal</span><span>About</span>'}</header>
+    <section>
+      <p>${ru ? 'Япония  ·  Путеводитель  04' : 'Japan  ·  Field guide  04'}</p>
+      <h1>${ru ? 'В тишине<br>японских Альп' : 'Through the<br>Japanese Alps'}</h1>
+      <div>${ru ? 'Пять дней среди гор, сосен и озёр.' : 'Five days of mountain trails and lakes.'}</div>
+      <button>${ru ? 'Смотреть маршрут' : 'Explore the route'}</button>
+    </section>
+  </article></template></html>`
+}
+
+async function mount(page, ru) {
+  await page.setViewport(desktop)
+  await page.setContent(fixture(ru))
+  for (const name of ['react', 'react-dom']) {
+    await page.addScriptTag({ path: local(`../node_modules/${name}/umd/${name}.production.min.js`) })
+  }
+  await page.addScriptTag({ content: `(() => {
+    const require = name => name === 'react' ? window.React : undefined
+    window.dshDesktop = { protocolVersion: 1, browser: {} }
+    ${fragmentSource()}
+    installStyles()
+    const session = manager.session('demo')
+    const dock = { id: 'dock', visible: true, actions: { bindCommands: cmds => { window.commands = cmds } } }
+    const tab = session.ensureTab('dock')
+    window.reloads = 0
+    tab.reload = () => { window.reloads++ }
+    window.ReactDOM.createRoot(document.querySelector('#title')).render(h(BrowserTitle, {
+      sessionId: session.id, useTabInfo: () => ({ tab: dock }),
+    }))
+    tab.attach = node => node.replaceChildren(document.querySelector('#site').content.cloneNode(true))
+    window.mountDesign = async () => {
+      const frame = document.createElement('iframe')
+      frame.style.cssText = 'width:100%;height:100%;border:0'
+      const ready = new Promise(resolve => { frame.onload = resolve })
+      frame.srcdoc = '<!doctype html>' + document.querySelector('style').outerHTML +
+        '<style>html,body{height:100%}article{padding-top:48px}</style>' + document.querySelector('#site').innerHTML
+      document.querySelector('article').replaceWith(frame)
+      await ready
+      const script = frame.contentDocument.createElement('script')
+      script.textContent = '(' + guestRuntime + ')("demo", "preview", {}, ' + secretKit + ')'
+      frame.contentDocument.body.appendChild(script)
+      tab.call = async (method, args) => {
+        const result = await frame.contentWindow.__dshBetterBrowser.call(method, args)
+        if (result.__error) throw Error(result.__error.message)
+        return result.value
+      }
+    }
+    tab.guardPageKeys = () => {}
+    tab.store.patch({ started: true, url: 'https://atlas.example/guides/japan', canGoBack: true })
+    window.finishDemo = tab.beginActivity(activityLabel('click', { element: document.querySelector('#site').content.querySelector('button').textContent }))
+    window.demoTab = tab
+    window.ReactDOM.createRoot(document.querySelector('#dock')).render(h(BrowserBody, {
+      sessionId: session.id, browserSession: session, useTabInfo: () => ({ tab: dock }),
+    }))
+  })()` })
+  await page.waitForSelector('.dbb-agent-panel', { timeout: 4000 })
+  await page.evaluate(() => {
+    const button = document.querySelector('section button')
+    const { left, top, width, height } = button.getBoundingClientRect()
+    const box = { x: left, y: top - document.querySelector('.dbb-content').getBoundingClientRect().top, width, height }
+    window.demoTab.cursor.set({ visible: true, x: box.x + width - 25, y: box.y + height - 10, box, label: '', seq: 0 })
+  })
+  await page.waitForSelector('.dbb-agent-tags')
+}
+
+async function checkGuard(page, locked) {
+  await page.waitForSelector(`.dbb-title[data-locked="${locked}"]`)
+  const result = await page.evaluate(() => {
+    const dispatch = (selector, event) => document.querySelector(selector).dispatchEvent(event)
+    const options = { bubbles: true, cancelable: true }
+    const shortcut = () => new KeyboardEvent('keydown', { ...options, code: 'KeyW', ctrlKey: true })
+    const reloads = window.reloads
+    window.commands.refresh()
+    return {
+      outside: dispatch('#unrelated', shortcut()),
+      blocked: [
+        ['[data-dockkit-tab-close]', 'click'], ['[data-dockkit-tab]', 'auxclick'],
+        ['[data-dockkit-tab]', 'contextmenu'], ['[data-dockkit-tab="other"]', 'pointerdown'],
+        ['[data-dockkit-tab="other"]', 'click'], ['[data-dockkit-add-tab]', 'click'],
+        ['[data-dockkit-split-button]', 'click'],
+      ].map(([selector, type]) => !dispatch(selector, new MouseEvent(type, { ...options, button: type === 'auxclick' ? 1 : 0 })))
+        .concat(!dispatch('.dbb-root', shortcut()), reloads === window.reloads,
+          document.querySelector('[data-tool="more"] button').disabled,
+          document.querySelector('[data-tool="console"] button').disabled),
+    }
+  })
+  assert.equal(result.outside, true)
+  assert.deepEqual(result.blocked, result.blocked.map(() => locked))
+}
+
+async function checkDesign(page, lang) {
+  await page.setViewport(desktop)
+  await page.evaluate(() => window.mountDesign())
+  await page.click('[data-tool="edit"] button')
+  await page.waitForSelector('[data-design-tool="edit"][aria-pressed="true"]')
+  const pencil = '[data-design-tool="freehand"]'
+  assert.match(await page.$eval(pencil, el => el.title), lang === 'ru' ? /Карандаш/ : /Pencil/)
+  await page.click(pencil)
+  await page.waitForSelector(`${pencil}[aria-pressed="true"]`)
+  const frame = await (await page.$('iframe')).contentFrame()
+  const button = await (await frame.$('section button')).boundingBox()
+  const cx = button.x + button.width / 2
+  const cy = button.y + button.height / 2
+  for (let i = 0; i <= 100; i++) {
+    const angle = i * 0.068 - 1.1
+    await page.mouse.move(cx + (button.width / 2 + 20) * Math.cos(angle) + i * .05,
+      cy + (button.height / 2 + 13) * Math.sin(angle) - 5 * Math.cos(angle) + 2 * Math.sin(3 * angle))
+    if (i === 0) await page.mouse.down()
+  }
+  await page.mouse.up()
+  await page.waitForFunction(() => document.querySelector('.dbb-dcount').textContent.includes('1'))
+  if (exportImages) await page.screenshot({ path: local(`../docs/design.${lang}.png`) })
+  await page.setViewport({ ...desktop, width: 300 })
+  assert.ok(await page.$eval('.dbb-designbar', el => el.scrollWidth <= el.clientWidth))
+  await page.click('[data-design-tool="edit"]')
+  await page.waitForSelector('[data-design-tool="edit"][aria-pressed="true"]')
+  await frame.click('section p', { clickCount: 2 })
+  await page.waitForSelector('.dbb-dcolor')
+}
+
+async function checkLayout(page) {
+  const result = await page.evaluate(() => {
+    const pane = document.querySelector('.dbb-content').getBoundingClientRect()
+    const frame = document.querySelector('.dbb-agent-frame')
+    const outline = frame.getBoundingClientRect()
+    const style = getComputedStyle(frame)
+    const panel = document.querySelector('.dbb-agent-panel')
+    return {
+      edges: ['Top', 'Right', 'Bottom', 'Left'].map(side => style[`border${side}Width`]),
+      inset: [outline.left - pane.left, pane.right - outline.right, outline.top - pane.top, pane.bottom - outline.bottom],
+      visible: [...document.querySelectorAll('.dbb-agent-panel button, .dbb-agent-tags, .dbb-agent-frame')].every(node => {
+        const r = node.getBoundingClientRect()
+        return r.left >= pane.left && r.top >= pane.top && r.right <= pane.right && r.bottom <= pane.bottom
+      }),
+      overflow: panel.scrollWidth - panel.clientWidth,
+    }
+  })
+  assert.deepEqual(result.edges, ['3px', '3px', '3px', '3px'])
+  assert.deepEqual(result.inset, [1, 1, 1, 1])
+  assert.ok(result.visible)
+  assert.equal(result.overflow, 0)
+}
+
+test('browser chrome: both locales, dock sizes, focus, menus and handoff', { timeout: 40000 }, async t => {
+  if (!puppeteer || !executablePath) {
+    if (exportImages) throw Error('Preview requires puppeteer-core and Chrome (DBB_CHROME, DBB_PUPPETEER)')
+    return t.skip('Chrome or puppeteer-core unavailable')
+  }
+  const browser = await puppeteer.launch({ executablePath, headless: true, pipe: true })
+  try {
+    for (const lang of ['en', 'ru']) {
+      const page = await browser.newPage()
+      const errors = []
+      page.on('pageerror', e => errors.push(e.message))
+      await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+      await mount(page, lang === 'ru')
+      await checkLayout(page)
+      await checkGuard(page, true)
+      if (exportImages) await page.screenshot({ path: local(`../docs/browser.${lang}.png`) })
+      await page.evaluate(() => document.body.classList.add('dark'))
+      for (const width of [320, 420, 551, 815]) {
+        await page.setViewport({ ...desktop, width })
+        await page.evaluate(w => window.demoTab.cursor.set({ visible: true, x: w - 8, y: 250, label: 'Long label '.repeat(40) }), width)
+        await checkLayout(page)
+      }
+      await page.click('.dbb-agent-actions button:first-child')
+      await page.waitForSelector('.dbb-agent-panel[data-locked="false"]')
+      await checkGuard(page, false)
+      await page.evaluate(() => window.finishDemo())
+      await page.click('.dbb-agent-panel .dbb-primary')
+      await page.waitForSelector('.dbb-banner')
+      assert.equal(await page.$('.dbb-agent-cursor, .dbb-agent-frame'), null)
+      await page.click('.dbb-banner button')
+      await page.waitForSelector('.dbb-agent-panel', { hidden: true })
+      await page.setViewport(desktop)
+      await page.click('[aria-haspopup="menu"]')
+      await page.waitForSelector('[data-panel="main"]')
+      if (exportImages) await page.screenshot({ path: local(`../docs/menu.${lang}.png`) })
+      await page.setViewport({ ...desktop, width: 300, height: 315 })
+      const menu = await page.$eval('.dbb-menu', el => el.getBoundingClientRect().toJSON())
+      assert.ok(menu.right <= 300 && menu.left >= 0 && menu.bottom <= 315)
+      await page.click('[data-next="devices"]')
+      await page.waitForSelector('[data-panel="devices"]')
+      await page.keyboard.press('ArrowLeft')
+      await page.waitForSelector('[data-panel="main"]')
+      await page.click('[data-next="data"]')
+      await page.click('[data-next="reset"]')
+      await page.waitForSelector('[data-panel="reset"] .dbb-danger')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('[data-panel="data"]')
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      assert.equal(await page.$('.dbb-menu'), null)
+      assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-haspopup')), 'menu')
+      await page.click('[aria-haspopup="menu"]')
+      await page.waitForSelector('.dbb-menu')
+      await page.evaluate(() => {
+        window.demoTab.store.patch({ consoleOpen: true, findOpen: true, contextMenu: { x: 1, y: 1 } })
+        window.demoTab.touchTurn()
+      })
+      await checkGuard(page, true)
+      assert.equal(await page.$('.dbb-menu, .dbb-console, .dbb-find'), null)
+      await page.evaluate(() => window.demoTab.endAgentTurn())
+      await checkGuard(page, false)
+      assert.equal(await page.$('.dbb-menu, .dbb-console, .dbb-find'), null)
+      await page.click('[aria-haspopup="menu"]')
+      await page.click('[data-next="devices"]')
+      await page.$$eval('[data-panel="devices"] .dbb-menu-item', items => items.find(el => el.textContent.includes('iPhone 15')).click())
+      assert.equal(await page.evaluate(() => window.demoTab.state.emulation.touch), true)
+      await page.click('[aria-haspopup="menu"]')
+      await page.click('[data-next="devices"]')
+      await page.click('[data-panel="devices"] .dbb-menu-item')
+      assert.equal(await page.evaluate(() => window.demoTab.state.emulation), undefined)
+      await checkDesign(page, lang)
+      assert.deepEqual(errors, [])
+      await page.close()
+    }
+    if (exportImages) {
+      const page = await browser.newPage()
+      await page.setViewport({ width: 512, height: 512 })
+      await page.setContent(`<style>body {margin:0}</style>${readFileSync(local('../docs/icon.svg'), 'utf8')}`)
+      await page.screenshot({ path: local('../docs/icon.png'), omitBackground: true })
+    }
+  } finally {
+    await browser.close()
+  }
+})

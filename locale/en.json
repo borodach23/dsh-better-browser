@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "description": "Share a Browser tab with the agent in DSH Desktop. Send elements and screenshots to chat, record bugs and take control at any time.",
+    "detail": "docs/DETAIL.md"
+  }
+}
