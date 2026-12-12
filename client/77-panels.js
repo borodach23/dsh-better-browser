@@ -408,23 +408,32 @@ function DesignBar(props) {
   const state = useStore(tab.store)
   const [info, setInfo] = useState(null)
   const [noteText, setNoteText] = useState('')
-  const alive = useRef(true)
+  const revision = useRef(0)
+  const pending = useRef(0)
   const sending = useRef(false)
-  const refresh = useCallback(value => { if (alive.current && value) setInfo(value) }, [])
+  const refresh = useCallback(async (start = false) => {
+    const turn = ++revision.current
+    const summary = { summary: true }
+    let value = start ? null : await tab.call('designGet', summary, { timeoutMs: 3000 })
+    if (turn !== revision.current) return
+    if (!value?.active) value = await tab.call('designStart', summary, { timeoutMs: 6000 })
+    if (turn === revision.current && value) {
+      setInfo(current => JSON.stringify(current) === JSON.stringify(value) ? current : value)
+    }
+  }, [tab])
 
   useEffect(() => {
-    alive.current = true
-    tab.call('designStart', {}, { timeoutMs: 6000 }).then(refresh, noop)
-    const timer = setInterval(() => {
-      tab.call('designGet', {}, { timeoutMs: 3000 }).then((value) => {
-        if (!alive.current || !value) return
-        if (!value.active) tab.call('designStart', {}, { timeoutMs: 6000 }).then(refresh, noop)
-        else setInfo(value)
-      }, noop)
-    }, 700)
+    let stopped = false
+    let timer
+    const poll = async (start = false) => {
+      if (start || (tab.visible && !tab.userLocked() && !sending.current && !pending.current)) await refresh(start).catch(noop)
+      if (!stopped) timer = setTimeout(poll, 700)
+    }
+    void poll(true)
     return () => {
-      alive.current = false
-      clearInterval(timer)
+      stopped = true
+      revision.current += 1
+      clearTimeout(timer)
       tab.call('designStop', { revert: true }, { timeoutMs: 6000 }).catch(noop)
     }
   }, [tab, state.url, refresh])
@@ -434,20 +443,31 @@ function DesignBar(props) {
   const hint = tool === 'edit' ? (selected ? t('design.selected', { tag: selected.tag }) : t('design.hint'))
     : tool === 'freehand' ? t('design.draw') : t(`design.tool.${tool}`)
   const counts = (info && info.counts) || { edits: 0, annotations: 0 }
-  const after = useCallback(() => tab.call('designGet', {}, { timeoutMs: 3000 }).then(refresh, noop), [tab, refresh])
-  const call = (method, args) => tab.call(method, args || {}, { timeoutMs: 6000 }).then(after, error => tab.toast(t('failed', { message: errorMessage(error) }), { kind: 'error' }))
+  const call = async (method, args) => {
+    const turn = ++revision.current
+    pending.current++
+    try {
+      await tab.call(method, args || {}, { timeoutMs: 6000 })
+      if (revision.current === turn) await refresh().catch(noop)
+      return true
+    } catch (error) {
+      const missingPin = method === 'designNoteText' && error?.code === 'NOT_FOUND'
+      if (revision.current === turn) tab.toast(missingPin ? t('design.tool.note') : t('failed', { message: errorMessage(error) }), { kind: 'error' })
+      return false
+    } finally {
+      pending.current--
+    }
+  }
   const resize = (delta) => {
     if (!selected) { tab.toast(t('design.hint')); return }
     const size = parseFloat(selected.styles.fontSize)
     call('designStyle', { property: 'font-size', value: `${Math.max(6, (Number.isFinite(size) ? size : 16) + delta)}px` })
   }
   const recolor = (value) => { if (!selected) { tab.toast(t('design.hint')); return } call('designStyle', { property: 'color', value }) }
-  const applyNote = () => {
-    const anns = (info && info.annotations) || []
-    let index = -1
-    for (let i = anns.length - 1; i >= 0; i -= 1) if (anns[i].kind === 'note') { index = i; break }
-    if (index < 0) { tab.toast(t('design.tool.note')); return }
-    tab.call('designNoteText', { index, text: noteText }, { timeoutMs: 3000 }).then(after, noop)
+  const applyNote = async () => {
+    if (noteText.trim() && await call('designNoteText', { text: noteText })) {
+      setNoteText(current => current === noteText ? '' : current)
+    }
   }
   const send = async () => {
     if (sending.current) return
@@ -486,7 +506,7 @@ function DesignBar(props) {
         placeholder: t('design.note.prompt'),
         value: noteText,
         onChange: event => setNoteText(event.currentTarget.value),
-        onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); applyNote() } },
+        onKeyDown: (event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.blur() } },
         onBlur: applyNote,
       })
       : tool === 'edit' && selected ? h('div', { className: 'dbb-dgroup' },
@@ -507,9 +527,8 @@ function DesignBar(props) {
 function FreezeChip(props) {
   const { tab } = props
   useEffect(() => {
-    let alive = true
     tab.call('freezeStart', {}, { timeoutMs: 6000 }).catch(noop)
-    return () => { alive = false; tab.call('freezeStop', {}, { timeoutMs: 6000 }).catch(noop); void alive }
+    return () => { tab.call('freezeStop', {}, { timeoutMs: 6000 }).catch(noop) }
   }, [tab])
   return h('div', { className: 'dbb-freeze-chip', role: 'status' },
     h(Icon, { name: 'freeze' }),

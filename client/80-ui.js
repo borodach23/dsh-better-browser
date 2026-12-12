@@ -193,6 +193,7 @@ function BrowserBody(props) {
     setDraft(null)
     setProblem('')
     const current = tab.state
+    if (current.findOpen) tab.stopFind()
     if (current.contextMenu || current.consoleOpen || current.findOpen || current.frozen || ['pick', 'region'].includes(current.mode)) {
       tab.store.patch({
         contextMenu: undefined, consoleOpen: false, findOpen: false, frozen: false,
@@ -442,17 +443,20 @@ function BrowserBody(props) {
       h('span', { ref: moreRef, className: 'dbb-tool-wrap' }, h(ToolButton, { icon: 'more', label: t('more'), disabled: lockedNow, pressed: Boolean(menu) && !lockedNow, onClick: openMore })),
       state.loading ? h('div', { className: 'dbb-progress' }) : null),
     h(TabNotices, { tab, state, locked: lockedNow }),
-    h('div', { ref: contentRef, className: 'dbb-content', 'data-busy': agentBusy },
+    agentBusy && !lockedNow ? h(AgentPanel, { tab, state }) : null,
+    h('div', { ref: contentRef, className: 'dbb-content' },
       h('div', { ref: viewportRef, className: cx('dbb-viewport', state.emulation && 'dbb-emulated', (state.error || state.crashed) && 'dbb-hidden') }),
       center,
       state.mode === 'pick' && page ? h(PickOverlay, { tab, onExit: () => setMode('idle') }) : null,
       state.mode === 'region' && page ? h(RegionOverlay, { tab, onExit: () => setMode('idle') }) : null,
-      state.mode === 'design' && page ? h(DesignBar, { tab, onExit: () => setMode('idle') }) : null,
+      page ? h('div', { className: 'dbb-tool-stack' },
+        state.mode === 'design' ? h(DesignBar, { tab, onExit: () => setMode('idle') }) : null,
+        state.recording ? h(RecordBar, { tab }) : null,
+        !lockedNow && state.findOpen ? h(FindBar, { tab, find: state.find, onClose: () => tab.store.patch({ findOpen: false }) }) : null) : null,
       state.frozen && page ? h(FreezeChip, { tab }) : null,
-      state.recording && page ? h(RecordBar, { tab }) : null,
-      agentBusy ? h(AgentOverlay, { tab, state, locked: lockedNow }) : null,
+      agentBusy ? h('div', { className: 'dbb-agent-frame', 'aria-hidden': true }) : null,
+      lockedNow ? h(ExclusiveControl, { tab, state }) : null,
       config.showAgentCursor && !state.takeover && !state.paused ? h(AgentCursor, { tab }) : null,
-      !lockedNow && state.findOpen && page ? h(FindBar, { tab, find: state.find, onClose: () => tab.store.patch({ findOpen: false }) }) : null,
       state.linkHover && !center ? h('div', { className: 'dbb-link-status' }, state.linkHover) : null,
       state.emulation ? h('div', { className: 'dbb-emulation-chip' }, `${deviceLabel(state.emulation)} · ${state.emulation.width}×${state.emulation.height}${state.fit < 1 ? ` · ${Math.round(state.fit * 100)}% (${t('emulation.fit')})` : ''}`) : null,
       toasts.length ? h('div', { className: 'dbb-toasts', role: 'status' }, toasts.map(item => h('div', { key: item.id, className: cx('dbb-toast', item.kind === 'error' && 'dbb-error') },

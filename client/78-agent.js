@@ -1,5 +1,5 @@
-/* Agent chrome is outside the guest. None of these layers move the web page
- * or change the coordinate system used for input and screenshots. */
+/* Page coordinates belong to the viewport. The shared status row is a sibling,
+ * never a floating target competing with the user's tools. */
 const AGENT_CURSOR_PATH = 'M2 2 L3 21 L8.4 16.8 L12 24 L16.4 21.8 L12.7 14.8 L20 14 Z'
 const SCROLL_ARROWS = { up: '↑', down: '↓', left: '←', right: '→' }
 
@@ -32,26 +32,28 @@ function AgentCursor({ tab }) {
     key ? h('kbd', { className: 'dbb-agent-key' }, key) : null)))
 }
 
-function AgentOverlay({ tab, state, locked }) {
+function ExclusiveControl({ tab, state }) {
   const cursor = useStore(tab.cursor)
   const height = tab.contentRoot?.clientHeight || 0
   const nearFoot = cursor?.visible && height > 260 && cursor.y > height - 144
   useEffect(() => {
-    if (!locked) return
     tab.guardPageKeys(true)
     return () => { tab.guardPageKeys(false) }
-  }, [tab, locked, state.url])
+  }, [tab, state.url])
+  return h(Fragment, null,
+    h('div', {
+      className: 'dbb-lock', 'aria-hidden': true,
+      onMouseDown: event => event.preventDefault(), onContextMenu: event => event.preventDefault(),
+    }),
+    h(AgentPanel, { tab, state, locked: true, nearFoot }))
+}
+
+function AgentPanel({ tab, state, locked = false, nearFoot = false }) {
   const detail = state.locked?.message || (state.activity?.label
     ? state.activity.label
     : state.turn?.last ? t('agent.after', { action: state.turn.last }) : t('agent.thinking'))
   const status = detail.charAt(0).toUpperCase() + detail.slice(1)
-  return h(Fragment, null,
-    h('div', { className: 'dbb-agent-frame', 'aria-hidden': true }),
-    locked ? h('div', {
-      className: 'dbb-lock', 'aria-hidden': true,
-      onMouseDown: event => event.preventDefault(), onContextMenu: event => event.preventDefault(),
-    }) : null,
-    h('div', { className: 'dbb-agent-panel', 'data-locked': locked, 'data-top': nearFoot },
+  return h('div', { className: 'dbb-agent-panel', 'data-locked': locked, 'data-top': nearFoot },
       h('div', { className: 'dbb-agent-badge' }, h(Icon, { name: 'bot' })),
       h('div', { className: 'dbb-agent-status', role: 'status', 'aria-atomic': true },
         h('strong', null, t(locked ? 'lock.title' : 'agent.shared')),
@@ -62,7 +64,7 @@ function AgentOverlay({ tab, state, locked }) {
         }, t('lock.share')) : null,
         h('button', {
           type: 'button', className: 'dbb-btn dbb-primary', title: t('agent.pause'), onClick: () => tab.takeControl(),
-        }, t('lock.take')))))
+        }, t('lock.take'))))
 }
 
 function TabNotices({ tab, state, locked }) {

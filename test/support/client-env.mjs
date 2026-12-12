@@ -3,11 +3,11 @@
  * with a fake DSH renderer (document, desktop bridge, a mount-like React stand-in) and a
  * scriptable <webview>. Nothing here ships with the plugin.
  */
-import { readdirSync, readFileSync } from 'node:fs'
+import { fragmentSource } from '../../scripts/client-source.mjs'
 import { webcrypto } from 'node:crypto'
 import vm from 'node:vm'
 
-const CLIENT_DIR = new URL('../../client/', import.meta.url)
+export { fragmentSource }
 
 /** Top-level names of the fragments that tests reach into. */
 export const EXPORT_NAMES = [
@@ -26,14 +26,6 @@ export const EXPORT_NAMES = [
   'ProxyScreen', 'ProxyPassword', 'ProxyStatus', 'proxyTarget', 'proxyRevision', 'proxyPlanOf', 'proxyPlans', 'rememberedProxyMode', 'rememberProxyMode',
   'isProxyProblem', 'proxyText', 'patchCapabilities', 'proxyModeOf', 'proxyBlockedError', 'forgetProxyChoice',
 ]
-
-export function fragmentNames() {
-  return readdirSync(CLIENT_DIR).filter(name => /^\d{2}-[a-z0-9-]+\.js$/.test(name)).sort()
-}
-
-export function fragmentSource() {
-  return fragmentNames().map(name => readFileSync(new URL(name, CLIENT_DIR), 'utf8')).join('\n\n')
-}
 
 /** Cross-realm values → plain JSON for deep comparisons. */
 export const plain = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)))

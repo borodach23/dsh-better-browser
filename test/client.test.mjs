@@ -48,16 +48,28 @@ test('every op the host sends has a client handler', () => {
   for (const op of ops) assert.equal(typeof api.COMMANDS[op], 'function', op)
 })
 
+test('the VM and production bundle use the same fully expanded source', () => {
+  const built = readFileSync(new URL('../client.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.ok(built.includes(fragmentSource()))
+  assert.ok(!built.includes('@guest-modules'))
+})
+
+test('command dispatch only accepts explicitly registered operations', async () => {
+  const { api } = loadClient()
+  assert.ok(Object.isFrozen(api.COMMANDS))
+  for (const op of ['toString', 'constructor', 'notAnOperation']) {
+    await assert.rejects(api.runCommand({ op }), { code: 'UNSUPPORTED' })
+  }
+})
+
 test('no function is declared twice in one scope (a later declaration silently replaces the first)', () => {
-  const read = name => readFileSync(new URL(`../client/${name}`, import.meta.url), 'utf8')
   const duplicates = (text, indent) => {
     const counts = new Map()
     for (const match of text.matchAll(new RegExp(`^${indent}(?:async )?function\\*? ?([A-Za-z_$][\\w$]*)\\s*\\(`, 'gm'))) counts.set(match[1], (counts.get(match[1]) || 0) + 1)
     return [...counts].filter(([, count]) => count > 1).map(([name]) => name)
   }
-  assert.deepEqual(duplicates(read('30-guest.js'), '  '), [], 'page runtime')
-  const shared = ['00-core.js', '10-i18n.js', '20-styles.js', '40-transport.js', '50-browser.js', '60-commands.js', '70-composer.js', '80-ui.js', '85-settings.js', '90-plugin.js'].map(read).join('\n')
-  assert.deepEqual(duplicates(shared, ''), [], 'client factory')
+  assert.deepEqual(duplicates(loadClient().api.guestRuntime.toString(), '  '), [], 'page runtime')
+  assert.deepEqual(duplicates(fragmentSource(), ''), [], 'client factory')
 })
 
 test('client default settings equal what the host sends for a default config', () => {
@@ -253,7 +265,7 @@ test('every UI string exists in English and Russian, and every key used exists',
 
 test('every class name the UI uses is styled', () => {
   const { api } = loadClient()
-  const source = ['76-menu.js', '77-panels.js', '78-agent.js', '80-ui.js', '85-settings.js', '50-browser.js'].map(name => readFileSync(new URL(`../client/${name}`, import.meta.url), 'utf8')).join('\n')
+  const source = fragmentSource()
   const used = new Set([...source.matchAll(/'(dbb-[a-z0-9-]+)'/g)].map(match => match[1]))
   const missing = [...used].filter(name => !api.CSS_TEXT.includes(`.${name}`))
   assert.deepEqual(missing, [])
@@ -1736,6 +1748,19 @@ test('the agent cursor travels to the target, outlines it, flashes on the click 
   assert.equal(tab.cursor.get().visible, false)
   api.applySettings({ showAgentCursor: false })
   await api.runCommand({ op: 'click', sessionId: 's1', args: { ref: 'e4' }, policy: POLICY, guard: GUARD, timeoutMs: 5000 })
+  assert.equal(tab.cursor.get().visible, false)
+})
+
+test('ending a turn during pointer entry never revives a hidden cursor', async () => {
+  const client = loadClient()
+  const { tab } = await openTab(client, 'https://example.com/', { presented: true })
+  const moving = tab.pointTo({ x: 40, y: 70 }, { duration: 80 })
+  assert.equal(tab.cursor.get().visible, true)
+  tab.endAgentTurn()
+  assert.equal(await moving, false)
+  assert.equal(tab.cursor.get().visible, false)
+  assert.equal(await tab.pointTo({ x: 80, y: 15 }, { duration: 0 }), true)
+  tab.dispose()
   assert.equal(tab.cursor.get().visible, false)
 })
 

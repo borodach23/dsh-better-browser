@@ -335,15 +335,29 @@ html:has([data-dockkit-pointer]) .dbb-webview { pointer-events: none; }
 .dbb-hints .dbb-hint-key { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
 .dbb-kbd { padding: 0 4px; color: var(--dbb-fg2); font: var(--dbb-font-small); border: 0.5px solid var(--dbb-line2); border-radius: 4px; }
 .dbb-scope { margin-top: 8px; color: var(--dbb-fg3); font: var(--dbb-font-small); }
-.dbb-find {
+.dbb-tool-stack {
   position: absolute;
-  top: 6px;
-  right: 8px;
+  inset: 0 0 auto;
   z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  max-height: 100%;
+  padding: 8px 0 16px;
+  overflow: auto;
+  pointer-events: none;
+}
+.dbb-tool-stack:empty { display: none; }
+.dbb-tool-stack > * { flex-shrink: 0; pointer-events: auto; }
+.dbb-find {
+  align-self: flex-end;
+  margin-right: 12px;
   display: flex;
   gap: 2px;
   align-items: center;
-  padding: 3px 4px 3px 8px;
+  padding: 6px 8px 6px 12px;
   background: var(--dbb-bg);
   border: 0.5px solid var(--dbb-line2);
   border-radius: 8px;
@@ -458,22 +472,13 @@ html:has([data-dockkit-pointer]) .dbb-webview { pointer-events: none; }
 .dbb-title-profile { flex: 0 1 auto; max-width: 72px; margin-right: 4px; padding: 0 4px; overflow: hidden; font-size: 10px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; color: var(--dbb-accent, #3b82f6); background: color-mix(in srgb, var(--dbb-accent, #3b82f6) 14%, transparent); border-radius: 3px; }
 .dbb-title-dot { flex: 0 0 auto; width: 6px; height: 6px; margin-left: 5px; background: var(--dbb-accent, #3b82f6); border-radius: 50%; animation: dbb-blink 1.2s ease-in-out infinite; }
 .dbb-designbar {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  z-index: 12;
   display: flex;
   gap: 8px;
   align-items: center;
-  max-width: calc(100% - 24px);
-  padding: 5px 8px;
   color: var(--dbb-fg);
   font: var(--dbb-font-small);
   background: var(--dbb-bg);
   border: 0.5px solid var(--dbb-line2);
-  border-radius: 10px;
-  box-shadow: 0 6px 20px rgba(0,0,0,.35);
-  transform: translateX(-50%);
 }
 .dbb-dgroup { display: inline-flex; gap: 2px; align-items: center; }
 .dbb-dtool {
@@ -519,20 +524,12 @@ html:has([data-dockkit-pointer]) .dbb-webview { pointer-events: none; }
 .dbb-chip-x:hover { background: rgba(255,255,255,.28); }
 .dbb-chip-x svg { width: 12px; height: 12px; }
 .dbb-recordbar {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  z-index: 13;
   display: inline-flex;
   gap: 8px;
   align-items: center;
-  padding: 4px 6px 4px 10px;
   color: #fff;
   font: var(--dbb-font-small);
   background: color-mix(in srgb, var(--dbb-error) 88%, #000);
-  border-radius: 10px;
-  box-shadow: 0 6px 20px rgba(0,0,0,.35);
-  transform: translateX(-50%);
 }
 .dbb-rec-dot { width: 9px; height: 9px; background: #fff; border-radius: 50%; animation: dbb-blink 1.2s ease-in-out infinite; }
 .dbb-recordbar .dbb-btn { height: 22px; padding: 0 8px; color: #fff; background: rgba(255,255,255,.14); border-color: transparent; }

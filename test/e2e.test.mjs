@@ -5,7 +5,8 @@
  */
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import { parseTypeScript } from './support/typescript.mjs'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
@@ -628,7 +629,7 @@ describe('real Chrome', { skip }, () => {
   let server
   let origin
   let beacons = 0
-  const fixtures = join(process.cwd(), 'test', '.fixtures')
+  const fixtures = join(process.cwd(), 'test', '.fixtures', `e2e-${process.pid}`)
   const outside = join(tmpdir(), `dbb-outside-${process.pid}.txt`)
 
   before(async () => {
@@ -1139,6 +1140,131 @@ export default defineConfig({ testDir: ${JSON.stringify(folder)}, reporter: [['l
     assert.equal(await page(stack).evaluate(() => document.querySelector('h1').textContent), 'Actions')
     assert.notEqual(await page(stack).evaluate(() => getComputedStyle(document.querySelector('#danger')).display), 'none')
     await guest(stack, 'designStop', {})
+  })
+
+  test('design toolbar reads a bounded summary and edits the newest pin between polls', async t => {
+    const stack = await chromeStack(t)
+    await stack.tool('navigate', { url: `${origin}/actions` })
+    presentLatest(stack)
+    const p = page(stack)
+    const summary = async () => (await guest(stack, 'designGet', { summary: true })).value
+    const started = (await guest(stack, 'designStart', { tool: 'note', summary: true })).value
+    assert.deepEqual(started, await summary())
+    await guest(stack, 'designAnnotate', { kind: 'note', x: 60, y: 70, text: 'first' })
+    await guest(stack, 'designAnnotate', { kind: 'note', x: 160, y: 70 })
+    await guest(stack, 'designAnnotate', { kind: 'box', rect: { x: 20, y: 30, width: 45, height: 45 } })
+    await guest(stack, 'designNoteText', { text: 'second' })
+    assert.deepEqual(await summary(), { active: true, tool: 'note', counts: { edits: 0, annotations: 3 }, selected: null })
+    const read = async () => (await guest(stack, 'designGet')).value.annotations
+    const before = await read()
+    assert.deepEqual(before.slice(0, 2).map(item => item.text), ['first', 'second'])
+    const redraws = await p.evaluate(async () => {
+      const proto = CanvasRenderingContext2D.prototype
+      const original = proto.clearRect
+      let count = 0
+      proto.clearRect = function (...args) { count++; return original.apply(this, args) }
+      try {
+        for (let i = 0; i < 60; i++) window.dispatchEvent(new Event('scroll'))
+        await new Promise(requestAnimationFrame)
+        return count
+      } finally { proto.clearRect = original }
+    })
+    assert.equal(redraws, 0)
+    await p.setViewport({ ...p.viewport(), width: 600, height: 350 })
+    assert.deepEqual(await read(), before)
+    await guest(stack, 'designUndo')
+    await guest(stack, 'designUndo')
+    assert.deepEqual(await read(), before.slice(0, 1))
+    await guest(stack, 'designStop', { revert: true })
+    assert.equal((await summary()).counts.annotations, 0)
+  })
+
+  async function designTextFixture(t) {
+    const stack = await chromeStack(t)
+    await stack.tool('navigate', { url: `${origin}/actions` })
+    presentLatest(stack)
+    const p = page(stack)
+    await p.evaluate(() => {
+      document.body.innerHTML = '<div id="target" style="width:600px">Hello <em>dear <strong>world</strong></em>!</div>'
+      const target = document.querySelector('#target')
+      const original = target.innerHTML
+      const first = target.firstChild
+      const strong = target.querySelector('strong')
+      let clicks = 0
+      strong.addEventListener('click', () => { clicks++ })
+      window.checkOriginalText = () => {
+        const before = clicks
+        target.querySelector('strong')?.click()
+        return target.innerHTML === original && target.firstChild === first &&
+          target.querySelector('strong') === strong && clicks === before + 1
+      }
+    })
+    await guest(stack, 'designStart', { tool: 'edit' })
+    return { stack, p, checkOriginal: async () => assert.equal(await p.evaluate(() => window.checkOriginalText()), true) }
+  }
+
+  test('designText keeps identical content intact and restores live nodes across repeated edits', async t => {
+    const { stack, p, checkOriginal } = await designTextFixture(t)
+    const edit = (text, selector = '#target') => guest(stack, 'designText', { selector, text })
+    await edit('Hello dear world!')
+    await checkOriginal()
+    assert.equal((await guest(stack, 'designGet')).value.counts.edits, 0)
+    await edit('<b>plain text</b>')
+    await edit('')
+    assert.equal((await guest(stack, 'designUndo')).value.edits, 1)
+    assert.equal(await p.$eval('#target', el => el.innerHTML), '&lt;b&gt;plain text&lt;/b&gt;')
+    await guest(stack, 'designUndo')
+    await checkOriginal()
+    await edit('', '#target strong')
+    await edit('again', '#target strong')
+    assert.equal(await p.$eval('#target', el => el.textContent), 'Hello dear again!')
+    await edit('Two')
+    await guest(stack, 'designClear')
+    await checkOriginal()
+    await edit('Three')
+    await guest(stack, 'designStop', { revert: true })
+    await checkOriginal()
+  })
+
+  test('design inline edits restore the original editable state and children even before blur', async t => {
+    const { stack, p, checkOriginal } = await designTextFixture(t)
+    for (const [editable, action] of [
+      [null, 'designUndo'], ['false', 'designClear'], ['', 'designUndo'],
+      ['plaintext-only', 'designClear'], ['true', 'designStop'],
+    ]) {
+      await p.$eval('#target', (el, value) => {
+        if (value !== null) el.setAttribute('contenteditable', value)
+        el.setAttribute('data-dbb-editing', 'original')
+      }, editable)
+      await p.click('#target', { clickCount: 2 })
+      if (editable === 'plaintext-only') assert.equal(await p.$eval('#target', el => el.contentEditable), editable)
+      await p.keyboard.type('Edited')
+      assert.equal(await p.$eval('#target', el => el.textContent), 'Edited')
+      await guest(stack, action, { revert: true })
+      await checkOriginal()
+      assert.deepEqual(await p.$eval('#target', el => [el.getAttribute('contenteditable'), el.getAttribute('data-dbb-editing')]), [editable, 'original'])
+    }
+  })
+
+  test('design inline edits handle unchanged text, in-place changes and a following designText', async t => {
+    const { stack, p, checkOriginal } = await designTextFixture(t)
+    await p.click('#target', { clickCount: 2 })
+    await p.keyboard.type('Hello dear world!')
+    await p.$eval('#target', el => el.blur())
+    await checkOriginal()
+    assert.equal((await guest(stack, 'designGet')).value.counts.edits, 0)
+    await p.click('#target', { clickCount: 2 })
+    await p.$eval('#target strong', el => { el.firstChild.data = 'browser' })
+    await guest(stack, 'designText', { selector: '#target', text: 'Second' })
+    assert.deepEqual((await guest(stack, 'designGet')).value.edits.map(e => e.after), ['Hello dear browser!', 'Second'])
+    await guest(stack, 'designUndo')
+    assert.equal(await p.$eval('#target strong', el => el.textContent), 'browser')
+    await guest(stack, 'designUndo')
+    await checkOriginal()
+    await p.click('#target', { clickCount: 2 })
+    await p.keyboard.type('Keep')
+    assert.equal((await guest(stack, 'designStop')).value.edits, 1)
+    assert.equal(await p.$eval('#target', el => el.textContent), 'Keep')
   })
 
   test('a freehand stroke previews, survives capture and undoes as a single mark', async t => {
@@ -2533,10 +2659,7 @@ export default defineConfig({ testDir: ${JSON.stringify(folder)}, reporter: [['l
     assert.match(body.find(line => /icon-only/.test(line)) ?? '', /^await page\.locator\('[^']*icon-only[^']*'\)\.click\(\)$/, 'an element without a name or text falls back to CSS')
     assert.equal(spec.includes('hunter2'), false)
     assert.deepEqual(stopped.value.playwright.env, [{ name: 'E2E_PASSWORD', what: 'the field "Password"' }])
-    if (process.features?.typescript) {
-      const checked = spawnSync(process.execPath, ['--check', stopped.value.playwright.spec], { encoding: 'utf8' })
-      assert.equal(checked.status, 0, checked.stderr)
-    }
+    parseTypeScript(spec, stopped.value.playwright.spec)
 
     await playwrightRun(project, stopped.value.folder, stack)
   })
@@ -2674,10 +2797,7 @@ export default defineConfig({ testDir: ${JSON.stringify(folder)}, reporter: [['l
       'await expect(popup).toHaveTitle(\'Home\')',
     ], spec)
     assert.ok(body.slice(0, start).includes('const failedRequestsBefore = failedRequests.length'), 'counted from the page load')
-    if (process.features?.typescript) {
-      const checked = spawnSync(process.execPath, ['--check', stopped.value.playwright.spec], { encoding: 'utf8' })
-      assert.equal(checked.status, 0, checked.stderr)
-    }
+    parseTypeScript(spec, stopped.value.playwright.spec)
     await playwrightRun(project, stopped.value.folder, stack)
   })
 

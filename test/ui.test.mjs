@@ -23,7 +23,6 @@ async function checkPluginCard(browser) {
     await page.setViewport({ width: 512, height: 512 })
     await page.setContent(`<style>body {margin:0}</style>${svg}`)
     await page.screenshot({ path: local('../docs/icon.png'), omitBackground: true })
-    mkdirSync(local('./.fixtures'), { recursive: true })
   }
   await page.setViewport({ width: 810, height: 84, deviceScaleFactor: 1.5 })
   await page.setContent(`<style>
@@ -198,6 +197,55 @@ async function checkDesign(page, lang) {
   await page.waitForSelector('[data-design-tool="edit"][aria-pressed="true"]')
   await frame.click('section p', { clickCount: 2 })
   await page.waitForSelector('.dbb-dcolor')
+  await checkSharedTools(page, lang)
+}
+
+async function checkSharedTools(page, lang) {
+  await page.evaluate(() => {
+    const tab = window.demoTab
+    tab.touchTurn({ last: document.documentElement.lang === 'ru' ? 'сделал скриншот' : 'took a screenshot' })
+  })
+  await page.waitForSelector('.dbb-agent-panel[data-locked="true"]')
+  await page.click('.dbb-agent-actions button:first-child')
+  await page.waitForSelector('.dbb-agent-panel[data-locked="false"]')
+  await page.waitForSelector('.dbb-designbar', { visible: true })
+  assert.match(await page.$eval('.dbb-dcount', el => el.textContent), /1/)
+  for (const width of [300, 390, 551, 825, 920]) {
+    await page.setViewport({ ...desktop, width, height: width === 825 ? 330 : desktop.height })
+    const positions = []
+    for (const bottom of [false, true]) {
+      await page.evaluate(async bottom => {
+        const tab = window.demoTab
+        tab.cursor.set({ visible: true, x: Math.floor(innerWidth * 0.72), y: bottom ? tab.contentRoot.clientHeight - 30 : 20, seq: 1 })
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      }, bottom)
+      const layout = await page.evaluate(() => {
+        const panel = document.querySelector('.dbb-agent-panel')
+        const { top, bottom } = panel.getBoundingClientRect()
+        const bar = document.querySelector('.dbb-designbar')
+        const visible = [...document.querySelectorAll('.dbb-designbar button, .dbb-agent-panel button')].every(btn => {
+          const r = btn.getBoundingClientRect()
+          return btn.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        })
+        return { top, separated: bottom <= bar.getBoundingClientRect().top, visible, overflow: panel.scrollWidth - panel.clientWidth }
+      })
+      assert.ok(layout.separated && layout.visible && layout.overflow === 0, `${lang} ${width}: ${JSON.stringify(layout)}`)
+      positions.push(layout.top)
+    }
+    assert.equal(positions[0], positions[1], 'shared controls must not chase the cursor')
+    if (exportImages && width === 920) await page.screenshot({ path: local(`./.fixtures/shared.${lang}.png`) })
+  }
+  await page.click('[data-design-tool="freehand"]')
+  await page.waitForSelector('[data-design-tool="freehand"][aria-pressed="true"]')
+  await page.evaluate(() => window.demoTab.store.patch({ findOpen: true, recording: true }))
+  await page.waitForSelector('.dbb-find')
+  assert.ok(await page.evaluate(() => {
+    const bars = [...document.querySelectorAll('.dbb-tool-stack > *')].map(el => el.getBoundingClientRect())
+    return bars.length === 3 && bars.every((r, i) => !i || bars[i - 1].bottom <= r.top)
+  }))
+  await page.click('.dbb-agent-actions .dbb-primary')
+  await page.waitForSelector('.dbb-banner')
+  assert.equal(await page.$('.dbb-agent-panel'), null)
 }
 
 async function checkLayout(page) {
@@ -230,6 +278,7 @@ test('browser chrome: both locales, dock sizes, focus, menus and handoff', { tim
   }
   const browser = await puppeteer.launch({ executablePath, headless: true, pipe: true })
   try {
+    if (exportImages) mkdirSync(local('./.fixtures'), { recursive: true })
     for (const lang of ['en', 'ru']) {
       const page = await browser.newPage()
       const errors = []

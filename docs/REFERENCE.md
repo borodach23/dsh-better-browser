@@ -42,8 +42,10 @@ shows the target, action, keystrokes, scroll direction and drag path. You can ke
 - **Take control** interrupts the current command and pauses agent actions in this tab. It does
   **not** stop the agent reading snapshots, console messages or network information. Use
   **Give back to the agent** to resume.
-- **Work together** enables your input alongside the agent's until the turn ends. A lock normally
-  lifts at turn end, or after three minutes of inactivity (30 seconds without turn-end events).
+- **Work together** enables your input alongside the agent's until the turn ends. Status stays
+  below the address bar, outside the page. Design, recording and find controls stack below it.
+  A lock normally lifts at turn end, or after three minutes of inactivity (30 seconds without
+  turn-end events).
 - **Sign-in, two-factor authentication and CAPTCHA are always your steps.** The agent should
   hand over with `browser_request_user_action` and wait. Respond above the tab or, when available,
   in chat: **Done**, **Cancel**, or a note. Enter secrets on the site, never in chat. A handoff
@@ -339,7 +341,7 @@ keep the checkout available. The bundled `cordis.patch.yml` registers the plugin
 this is distinct from the optional Desktop application patch.
 
 ```sh
-npm install
+npm ci
 npm run build
 npm run check
 npm test
@@ -354,15 +356,25 @@ queues commands for the DSH client, releases locks on turn/session events and re
 long polling. The client creates leased webviews and draws the sidebar. The page runtime resolves
 references, checks targets and collects selection data.
 
-- `client/NN-*.js` builds in filename order into `client.js`. Do not edit the bundle manually.
+- `scripts/client-source.mjs` assembles the same source for the production bundle, VM tests
+  and preview. `client/NN-*.js` runs in filename order. `client/guest/NN-*.js` expands inside
+  `guestRuntime` in `30-guest.js`: this function is serialized into the page and cannot depend
+  on variables from the desktop factory. Edit the fragments and rebuild, not `client.js`.
+- `50-browser.js` owns the tab lifecycle. The pointer, tracing and chat sessions live separately.
+  Commands in `64-` through `67-` register in `68-dispatch.js`; duplicate operations fail at startup.
 - `skills/better-browser/SKILL.md` contains agent guidance. `locale/*.json` links DSH to the
   localized `docs/DETAIL*.md` pages and their shared `preview.svg`.
 - `node --test test/package.test.mjs` checks package resolution and documentation without rebuilding.
   The full suite also exercises policy, settings, a fake DSH host, the client in a VM, the proxy
   relay, patch handlers and optional Chrome end-to-end tests.
-- `DBB_CHROME` and `DBB_PUPPETEER` locate Chrome and `puppeteer-core`. Those tests skip if either
-  is unavailable. `DBB_DEBUG=1` enables client diagnostics. The optional `DBB_DSH_ASAR` check patches
+- `npm ci` installs `puppeteer-core` but not a browser. Set `DBB_CHROME` if Chrome is not detected.
+  Local browser tests can skip without Chrome; CI requires it. Generated TypeScript is syntax-checked
+  with `@babel/parser`, not executed or type-checked. `DBB_DEBUG=1` enables client diagnostics.
+  The optional `DBB_DSH_ASAR` check patches
   an in-memory copy of the application archive, not the installation.
+- `npm run bench:design` measures the JSON response sizes and synchronous dispatch time for
+  60 synthetic scroll events with 100 notes. Compare medians on the same machine. This is not
+  a frame-rate measurement or a CI timing threshold.
 
 [MIT license](../LICENSE)
 

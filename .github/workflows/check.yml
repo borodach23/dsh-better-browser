@@ -16,5 +16,13 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run check
-      - run: npm test
+      - name: Require Chrome and Puppeteer for browser tests
+        run: |
+          node --input-type=module <<'NODE'
+          import { findChrome, loadPuppeteer } from './test/support/chrome-webview.mjs'
+          if (!findChrome()) throw new Error('Chrome or Chromium is required in CI')
+          if (typeof loadPuppeteer()?.launch !== 'function') throw new Error('puppeteer-core is required in CI')
+          NODE
+      - name: Run unit, UI and end-to-end tests
+        run: npm test -- --test-concurrency=1
       - run: npm pack --dry-run
