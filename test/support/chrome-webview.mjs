@@ -110,6 +110,7 @@ export class ChromeWebview extends FakeElement {
     this.url = 'about:blank'
     this.title = ''
     this.loading = false
+    this.navigation = 0
     this.index = 0
     this.count = 1
     this.zoom = 1
@@ -155,6 +156,7 @@ export class ChromeWebview extends FakeElement {
     this.mainFrameId = (await this.cdp.send('Page.getFrameTree')).frameTree.frame.id
     page.on('request', (request) => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        this.navigation++
         this.loading = true
         this.fire('did-start-loading')
         this.fire('did-start-navigation', { isMainFrame: true, isInPlace: false, url: request.url() })
@@ -182,7 +184,11 @@ export class ChromeWebview extends FakeElement {
     })
     page.on('domcontentloaded', () => this.fire('dom-ready'))
     page.on('load', async () => {
-      await this.syncTitle()
+      // The frameNavigated handler can still be awaiting its CDP reply when load
+      // fires. Electron exposes both the title and the history synchronously here.
+      const navigation = this.navigation
+      await Promise.all([this.syncHistory(), this.syncTitle()])
+      if (this.closed || navigation !== this.navigation) return
       this.loading = false
       this.fire('did-stop-loading')
     })
@@ -213,9 +219,10 @@ export class ChromeWebview extends FakeElement {
 
   /** Electron's getTitle() is synchronous and already current when loadURL resolves. */
   async syncTitle() {
+    const navigation = this.navigation
     let title = this.title
     try { title = await this.page.title() } catch { /* navigating */ }
-    if (title === this.title) return
+    if (this.closed || navigation !== this.navigation || title === this.title) return
     this.title = title
     this.fire('page-title-updated', { title })
   }
@@ -224,7 +231,7 @@ export class ChromeWebview extends FakeElement {
     await this.started
     try {
       await this.page.goto(url, { waitUntil: 'load', timeout: 15_000 })
-      await this.syncTitle()
+      await Promise.all([this.syncHistory(), this.syncTitle()])
     } catch (error) {
       const name = /net::(ERR_[A-Z_]+)/.exec(String(error.message))?.[1] || 'ERR_FAILED'
       const code = NET_ERRORS[name] ?? -2
@@ -245,8 +252,10 @@ export class ChromeWebview extends FakeElement {
 
   /** Electron answers history questions synchronously; keep a copy current before each event. */
   async syncHistory() {
+    const navigation = this.navigation
     try {
       const { currentIndex, entries } = await this.cdp.send('Page.getNavigationHistory')
+      if (this.closed || navigation !== this.navigation) return
       this.index = currentIndex
       this.count = entries.length
     } catch { /* the page is closing */ }

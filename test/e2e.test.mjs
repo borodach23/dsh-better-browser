@@ -1655,7 +1655,10 @@ export default defineConfig({ testDir: ${JSON.stringify(folder)}, reporter: [['l
     await stack.tool('click', { selector: 'a[href="/form"]' })
     const firstBack = await stack.tool('navigate_back')
     assert.equal(firstBack.value.title, 'Home', JSON.stringify(firstBack.value))
-    assert.equal((await stack.tool('navigate_forward')).value.title, 'Sign in')
+    assert.equal(firstBack.value.moved, true)
+    const firstForward = await stack.tool('navigate_forward')
+    assert.equal(firstForward.value.moved, true, JSON.stringify(firstForward.value))
+    assert.equal(firstForward.value.title, 'Sign in', JSON.stringify(firstForward.value))
     assert.equal((await stack.tool('reload')).value.title, 'Sign in')
 
     await stack.tool('navigate', { url: `${origin}/spa` })
@@ -1962,7 +1965,15 @@ export default defineConfig({ testDir: ${JSON.stringify(folder)}, reporter: [['l
     const first = () => page(stack).evaluate(() => ({ ...window.__first, scrollbar: innerWidth - document.documentElement.clientWidth }))
     const desktop = await first()
     assert.equal(desktop.coarse, false)
-    assert.equal(desktop.hover, true)
+    assert.equal(desktop.touchPoints, 0)
+    // Linux headless Chrome can have no pointing device. Compare with an untouched
+    // page in this browser; the emulated device below must always disable hover.
+    const reference = await browser.newPage()
+    try {
+      assert.equal(desktop.hover, await reference.evaluate(() => matchMedia('(hover: hover)').matches))
+    } finally {
+      await reference.close()
+    }
 
     const set = await stack.tool('emulate', { device: 'iphone-15' })
     assert.match(shown(set), /as a touch device \(mobile viewport, coarse pointer, no hover, touch events\)/)

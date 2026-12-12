@@ -588,6 +588,22 @@ test('a history step waits for its own navigation, not the late load of the page
   assert.deepEqual([value.url, value.title, value.moved], ['https://example.com/a', 'Title of /a', true])
 })
 
+test('history consults the webview when toolbar state is stale and reports a failed step', async () => {
+  const client = loadClient()
+  const { tab } = await openTab(client, 'https://example.com/a')
+  const run = (op, args) => client.api.runCommand({ op, args, sessionId: 's1', policy: POLICY, timeoutMs: 5000 })
+  await run('open', { url: 'https://example.com/b', waitUntil: 'load' })
+  assert.equal((await run('history', { direction: 'back' })).moved, true)
+  tab.store.patch({ canGoForward: false })
+  const forward = await run('history', { direction: 'forward' })
+  assert.deepEqual([forward.moved, forward.title], [true, 'Title of /b'])
+  tab.store.patch({ canGoForward: true })
+  assert.equal((await run('history', { direction: 'forward' })).moved, false)
+  tab.element.goBack = () => { throw Error('webview detached') }
+  assert.equal((await run('history', { direction: 'back' })).moved, false)
+  assert.equal(tab.state.loading, false)
+})
+
 test('a page outside the site policy is inert for the agent but listed without its address', async () => {
   const client = loadClient()
   await openTab(client, 'https://bank.example/')

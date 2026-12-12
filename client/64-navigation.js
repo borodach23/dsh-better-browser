@@ -34,9 +34,10 @@ const NAVIGATION_COMMANDS = {
       const back = c.args.direction === 'back'
       const held = tab.unguardedProblem()
       if (held) throw proxyBlockedError(held, tab.state.proxyChoice)
+      const since = tab.navSeq
       const moved = back ? tab.goBack() : tab.goForward()
       if (!moved) return { ...pageOf(tab), moved: false }
-      await tab.waitFor('load', commandBudget(c, 5000), c.signal, { sameDocument: true, fresh: true })
+      await tab.waitFor('load', commandBudget(c, 5000), c.signal, { sameDocument: true, since })
       return { ...pageOf(tab), moved: true, loading: tab.isLoading() }
     }, { checkPolicy: false })
   },

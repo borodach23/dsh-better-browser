@@ -10530,24 +10530,24 @@ class BrowserTab {
     return problem === undefined
   }
 
-  goBack() {
-    if (this.element && this.ready && this.state.canGoBack) {
-      if (!this.proxyAllows()) return false
-      this.store.patch({ loading: true, error: undefined })
-      try { this.element.goBack() } catch (error) { console.warn(LOG, error) }
-      return true
-    }
-    return false
-  }
+  goBack() { return this.stepHistory(true) }
+  goForward() { return this.stepHistory(false) }
 
-  goForward() {
-    if (this.element && this.ready && this.state.canGoForward) {
-      if (!this.proxyAllows()) return false
+  stepHistory(back) {
+    const element = this.element
+    if (!element || !this.ready || !this.proxyAllows()) return false
+    try {
+      // The cached toolbar state may still describe the preceding history entry.
+      if (!(back ? element.canGoBack() : element.canGoForward())) return false
       this.store.patch({ loading: true, error: undefined })
-      try { this.element.goForward() } catch (error) { console.warn(LOG, error) }
+      if (back) element.goBack()
+      else element.goForward()
       return true
+    } catch (error) {
+      this.store.patch({ loading: false })
+      console.warn(LOG, error)
+      return false
     }
-    return false
   }
 
   reload(ignoreCache) {
@@ -14777,9 +14777,10 @@ const NAVIGATION_COMMANDS = {
       const back = c.args.direction === 'back'
       const held = tab.unguardedProblem()
       if (held) throw proxyBlockedError(held, tab.state.proxyChoice)
+      const since = tab.navSeq
       const moved = back ? tab.goBack() : tab.goForward()
       if (!moved) return { ...pageOf(tab), moved: false }
-      await tab.waitFor('load', commandBudget(c, 5000), c.signal, { sameDocument: true, fresh: true })
+      await tab.waitFor('load', commandBudget(c, 5000), c.signal, { sameDocument: true, since })
       return { ...pageOf(tab), moved: true, loading: tab.isLoading() }
     }, { checkPolicy: false })
   },
